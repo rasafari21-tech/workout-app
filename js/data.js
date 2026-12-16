@@ -50,6 +50,22 @@ const EJ = {
     cue: 'Colgado con brazos rectos, junta y baja las escápulas (el cuerpo sube 2-3 cm). Pausa 1 s.' },
   remo_mochila: { n: 'Remo con mochila a una mano', g: ['espalda'], g2: ['brazos', 'hombros'], img: '0292', peso: true, lado: true,
     cue: 'Mano y rodilla en la silla, espalda plana. Lleva la mochila hacia la cadera, baja en 2-3 s.' },
+  remo_barra: { n: 'Remo invertido en barra baja', g: ['espalda'], g2: ['brazos', 'hombros'], img: '0499', barra: true,
+    cue: 'Barra a la altura de la cadera, revisada antes de colgarte (carga el peso poco a poco). Cuerpo rígido, rodillas dobladas y pies apoyados; lleva el pecho a la barra y junta las escápulas. Más vertical = más fácil.' },
+  remo_barra_horiz: { n: 'Remo invertido en barra baja, piernas rectas', g: ['espalda'], g2: ['brazos', 'hombros'], img: '0499', barra: true,
+    cue: 'Igual que el remo en barra baja pero con las piernas estiradas (cuerpo más horizontal). Siguiente paso: pies sobre la silla o 2 s de pausa arriba.' },
+  flex_barra: { n: 'Flexiones inclinadas en barra baja', g: ['pecho'], g2: ['brazos', 'hombros'], img: '0493', barra: true,
+    cue: 'Manos en la barra a la altura de la cadera, cuerpo recto, pecho a la barra. Barra más baja = más difícil.' },
+  colgado_flex: { n: 'Colgado con brazos flexionados (barbilla sobre la barra)', tipo: 'tiempo', g: ['espalda'], g2: ['brazos'], img: '0652', alt: true, barra: true,
+    cue: 'Sube con la silla, barbilla por encima de la barra y aguanta con el pecho cerca. Si no aguantas 5 s, hazlo con la barbilla a la altura de la barra. Nunca al fallo.' },
+  elev_oblicuas_colgado: { n: 'Elevaciones de rodillas oblicuas colgado', g: ['abdomen'], img: '1761', barra: true, lado: true,
+    cue: 'Colgado, sube las rodillas hacia un lado (hacia la axila) sin balanceo y baja en 2-3 s. Alterna lados.' },
+  elev_piernas_colgado: { n: 'Elevaciones de piernas colgado', g: ['abdomen'], img: '0472', barra: true,
+    cue: 'Colgado, sube las piernas estiradas hasta la horizontal enrollando la pelvis. Más difícil que las rodillas.' },
+  pistol_asistida: { n: 'Sentadilla a una pierna asistida con la barra', g: ['piernas', 'gluteos'], img: '1759', alt: true, barra: true, lado: true,
+    cue: 'Barra a la altura del pecho, agárrala solo para equilibrarte y ayudarte lo justo. Baja en 3 s sobre una pierna hasta donde controles. Para cuando la mochila ya no basta para las piernas.' },
+  triceps_barra: { n: 'Extensión de tríceps en barra baja', g: ['brazos'], g2: ['pecho'], img: '1771', alt: true, barra: true,
+    cue: 'Manos en la barra a la altura de la cadera, cuerpo recto inclinado. Dobla solo los codos llevando la frente bajo la barra y empuja para estirar. Menos estrés de hombro que los fondos en silla.' },
   remo_inv: { n: 'Remo invertido bajo la mesa (o remo con mochila)', g: ['espalda'], g2: ['brazos'], img: '0499',
     cue: 'Bajo una mesa firme, agarra el borde, cuerpo recto y lleva el pecho a la mesa. Si la mesa no es segura, haz remo con mochila.' },
   superman: { n: 'Superman', g: ['espalda'], g2: ['gluteos'], img: '3433', alt: true,
@@ -132,6 +148,7 @@ const PLAN = {
   inicio: '2026-12-14',
   fin: '2027-02-11',
   barra: '2026-12-16', // llegó la barra (miércoles 16 dic)
+  barraVariada: '2026-12-18', // más ejercicios de barra (alta y baja) en Torso A/B y Piernas
   meta: 'Bajar grasa y ganar músculo hasta el 11 de febrero de 2027. Prioridad: espalda, pecho y abdomen. 6 días, 45-60 min.',
   fases: [
     { id: 'base', n: 'Base', desde: '2026-12-14', hasta: '2027-01-03', color: '#3b82f6' },
@@ -167,17 +184,23 @@ const PLAN = {
 
 // Escaleras de variantes (de más fácil a más difícil). criterio = cuándo pasar al siguiente escalón.
 const ESCALERAS = {
-  tiron: { n: 'Tirón (espalda)', pasos: ['colgado', 'retracciones', 'remo_inv', 'dom_neg5', 'dom_asist', 'dominada'],
+  tiron: { n: 'Tirón vertical (barra alta)', pasos: ['colgado', 'retracciones', 'colgado_flex', 'dom_neg5', 'dom_asist', 'dominada'],
     criterio: 'Pasa al siguiente cuando hagas el máximo del rango en todas las series con 1-2 en reserva, en dos sesiones seguidas.' },
+  remo: { n: 'Remo (barra baja)', pasos: ['remo_inv', 'remo_barra', 'remo_barra_horiz'],
+    criterio: 'Pasa al siguiente con 3×12 limpias y 1-2 en reserva. Después: pies en la silla o 2 s de pausa arriba.' },
+  inclinadas: { n: 'Flexiones inclinadas', pasos: ['flex_barra', 'flex'],
+    criterio: 'Baja la barra un agujero cada vez que hagas 3×15; cuando esté a la altura de la rodilla, pasa al suelo.' },
+  triceps: { n: 'Tríceps', pasos: ['triceps_barra', 'fondos'],
+    criterio: 'Si los fondos molestan en la parte delantera del hombro, usa la extensión en barra.' },
   empuje: { n: 'Empuje (pecho)', pasos: ['flex_mesa', 'flex_manos_silla', 'flex', 'flex_pausa', 'flex_pies_silla', 'pike'],
     criterio: 'Pasa al siguiente con 3 series de 12 limpias (o el máximo del rango) y 1-2 en reserva.' },
-  core: { n: 'Core (abdomen)', pasos: ['dead_bug', 'plancha', 'plancha_rkc', 'plancha_lat', 'hollow', 'elev_piernas', 'elev_rod_colgado'],
+  core: { n: 'Core (abdomen)', pasos: ['dead_bug', 'plancha', 'plancha_rkc', 'plancha_lat', 'hollow', 'elev_piernas', 'elev_rod_colgado', 'elev_oblicuas_colgado', 'elev_piernas_colgado'],
     criterio: 'Pasa al siguiente cuando completes todas las series sin perder la postura (zona lumbar estable).' },
-  piernas: { n: 'Piernas', pasos: ['sentadilla_c', 'sentadilla', 'bulgara'],
+  piernas: { n: 'Piernas', pasos: ['sentadilla_c', 'sentadilla', 'bulgara', 'pistol_asistida'],
     criterio: 'Pasa al siguiente cuando hagas el máximo del rango con buena técnica y 1-2 en reserva.' }
 };
 // Ejercicios que equivalen a un escalón
-const EQUIV = { flex_neg3: 'flex', dom_neg: 'dom_neg5', dom_sup_neg: 'dom_neg5', superman: null, remo_mochila: 'remo_inv' };
+const EQUIV = { flex_neg3: 'flex', dom_neg: 'dom_neg5', dom_sup_neg: 'dom_neg5', superman: null, remo_mochila: 'remo_barra', flex_manos_silla: 'flex_barra' };
 
 const SEGURIDAD = [
   'Dolor agudo o en una articulación (hombro, codo, muñeca, rodilla, espalda) no son agujetas: para el ejercicio.',

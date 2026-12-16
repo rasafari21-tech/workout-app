@@ -72,7 +72,26 @@ function sesionDe(fecha) {
   const fid = fase ? fase.id : 'base';
   const conBarra = fecha >= PLAN.barra;
   let items = base.items.map(it => ({ ...it, r: it.r ? it.r.slice() : null }));
+  let notaBarra = null;
+  // Más barra (desde el 18 dic): barra alta para dominadas y colgados, barra baja (cadera) para remo y flexiones
+  if (fecha >= PLAN.barraVariada) {
+    const cambia = (de, a, extra = {}) => { const it = items.find(i => i.e === de); if (it) Object.assign(it, { e: a }, extra); };
+    if (key === 'TA') {
+      cambia('remo_mochila', 'remo_barra', { d: 60 });
+      cambia('flex_manos_silla', 'flex_barra', { d: 90 });
+      // orden: barra alta (negativas) → barra baja (remo, inclinadas) → suelo/silla
+      const orden = ['calentamiento', 'flex_neg3', 'dom_neg5', 'remo_barra', 'flex_barra', 'fondos', 'plancha'];
+      items.sort((a, b) => orden.indexOf(a.e) - orden.indexOf(b.e));
+    }
+    if (key === 'TB') {
+      cambia('retracciones', 'colgado_flex', { r: [10, 20], d: 90 });
+      cambia('remo_inv', 'remo_barra', { d: 60 });
+    }
+    if (key === 'PA') cambia('dead_bug', 'elev_oblicuas_colgado', { s: 2, r: [6, 10], d: 60 });
+    if (key === 'TA' || key === 'TB') notaBarra = ('Barra en dos alturas: alta para dominadas y colgados; a la altura de la cadera para remo' + (key === 'TA' ? ' y flexiones inclinadas' : '') + '. Revísala al moverla (carga el peso poco a poco). En la barra, nunca al fallo.');
+  }
   const notas = [];
+  if (notaBarra) notas.push(notaBarra);
 
   if (key === 'TA' || key === 'TB') {
     if (fid === 'volumen' || fid === 'intensidad') {
@@ -86,7 +105,7 @@ function sesionDe(fecha) {
     }
     if (fid === 'intensidad') {
       for (const it of items) {
-        if (it.e === 'flex_manos_silla') { it.e = 'flex_pies_silla'; it.r = [6, 10]; it.nota = 'Fase intensidad: pies en la silla.'; }
+        if (it.e === 'flex_manos_silla' || it.e === 'flex_barra') { it.e = 'flex_pies_silla'; it.r = [6, 10]; it.nota = 'Fase intensidad: pies en la silla.'; }
         if (it.e === 'dom_asist') it.nota = 'Fase intensidad: la primera serie sin ayuda.';
       }
     }

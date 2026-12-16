@@ -35,3 +35,7 @@ Si Gym visual lo solicita, estas imágenes se retirarán.
 | 3433.gif / 3433.jpg | swimmer kicks v. 2 (male) |
 | 3645.gif / 3645.jpg | single leg bridge with outstretched leg |
 | 3662.gif / 3662.jpg | pike-to-cobra push-up |
+| 0472.gif / 0472.jpg | hanging leg raise |
+| 1759.gif / 1759.jpg | single leg squat (pistol) male |
+| 1761.gif / 1761.jpg | hanging oblique knee raise |
+| 1771.gif / 1771.jpg | bodyweight kneeling triceps extension |
