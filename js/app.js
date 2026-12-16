@@ -509,8 +509,8 @@ function tarjetaDisposicion(fecha) {
     return `<div class="disp disp-${d.semaforo}"><div><b>${ic} Disposición: ${d.semaforo}</b> <small>(Hooper ${d.suma}/28${d.horas ? ` · ${d.horas} h de sueño` : ''})</small><p>${esc(d.motivo)}</p>${d.sensacion ? `<p>«${esc(d.sensacion)}»</p>` : ''}</div><button class="chip" data-accion="disp-editar" data-f="${fecha}">Editar</button></div>`;
   }
   const v = (k, def) => d && d[k] != null ? d[k] : def;
-  const escala = (k, t) => `<label class="esc">${t}<div class="esc-op">${[1, 2, 3, 4, 5, 6, 7].map(n => `<input type="radio" name="${k}" value="${n}" id="${k}${n}" ${Number(v(k, 0)) === n ? 'checked' : ''} required><label for="${k}${n}">${n}</label>`).join('')}</div></label>`;
-  return `<section class="tarjeta dispf"><h3>¿Cómo llegas hoy? (30 s)</h3><p class="ayuda">1 = muy bien … 7 = muy mal. Decide si hoy es sesión normal, ligera o de descanso.</p>
+  const escala = (k, t) => `<label class="esc">${t}<div class="esc-op">${[1, 2, 3, 4, 5, 6, 7].map(n => `<input type="radio" name="${k}" value="${n}" id="${k}${n}" ${Number(v(k, 0)) === n ? 'checked' : ''} required><label for="${k}${n}" class="n${n}">${n}</label>`).join('')}</div><div class="esc-ext"><span>😀 muy bien</span><span>muy mal 😣</span></div></label>`;
+  return `<section class="tarjeta dispf"><h3>¿Cómo llegas hoy? (30 s)</h3><p class="ayuda"><b>Ojo: 1 = muy bien, 7 = muy mal</b> en todas (ej.: si dormiste genial, marca 1 en sueño). Decide si hoy es sesión normal, ligera o de descanso.</p>
     <form data-form="disp" data-f="${fecha}">${escala('sueno', 'Calidad del sueño')}${escala('estres', 'Estrés')}${escala('fatiga', 'Fatiga general')}${escala('agujetas', 'Agujetas')}
     <label>Horas dormidas<input name="horas" type="number" inputmode="decimal" step="0.5" min="0" max="14" value="${v('horas', '')}" placeholder="8.5"></label>
     <label class="ajuste"><input type="checkbox" name="dolor" ${v('dolor', false) ? 'checked' : ''}> Dolor en una articulación o hueso (no agujetas)</label>
@@ -646,7 +646,7 @@ function seccionCambios() {
 function semanaNum(f) { return Math.floor(diasEntre(PLAN.inicio, f) / 7) + 1; }
 function informeSesion(f) {
   const { ses, items, rev } = datosRevision(f), dia = S.logs[f] || {}, d = dia.disp;
-  const min = dia.inicio ? Math.max(1, Math.round(((dia.fin || Date.now()) - dia.inicio) / 60000)) : null;
+  const min = dia.inicio ? Math.max(1, Math.round(((dia.ultimaSerie || dia.fin || Date.now()) - dia.inicio) / 60000) + (dia.ultimaSerie ? 2 : 0)) : null;
   const L = [`# Sesión ${f} · ${ses.n} · semana ${semanaNum(f)}${ses.fase ? ' · fase ' + ses.fase.n : ''}`];
   L.push(`Disposición: ${d ? `${d.semaforo} (Hooper ${d.suma}/28: sueño ${d.sueno}, estrés ${d.estres}, fatiga ${d.fatiga}, agujetas ${d.agujetas}${d.horas ? `; ${d.horas} h` : ''})${d.dolor ? ` · DOLOR ${d.dolorZona || ''} ${d.dolorInt ?? ''}/10` : ''}${d.enfermo ? ' · ENFERMO' : ''}` : 'sin registrar'}`);
   L.push(`Completado: ${pctDia(f) ?? 0} % · Duración: ${min != null ? min + ' min' : '—'} · sRPE: ${dia.srpe ?? '—'}${dia.srpe != null && min ? ` (carga ${dia.srpe * min})` : ''}`);
@@ -814,8 +814,8 @@ function vistaEjercicio(fecha, id) {
       if (k > 0 && !hecha && (li.sets || [])[k - 1] != null && (li.sets || [])[k - 1] !== propuesto) {
         h += `<button class="chip igual" data-accion="igual" ${A} data-k="${k}">＝ Igual que la serie ${k} (${li.sets[k - 1]})</button>`;
       }
-      if (hecha && v != null && k === (li.done || 0) - 1 && (li.rir || [])[k] == null) {
-        h += `<div class="rir"><span>¿Cuántas más podías hacer?</span>
+      if (hecha && v != null && (li.rir || [])[k] == null) {
+        h += `<div class="rir"><span>Serie ${k + 1}: ¿cuántas más podías hacer?</span>
           ${[[0, '0 (fallo)'], [1, '1-2'], [3, '3+']].map(([val, t]) => `<button class="chip" data-accion="rir" ${A} data-k="${k}" data-v="${val}">${t}</button>`).join('')}</div>`;
       }
     }
@@ -1141,7 +1141,7 @@ function datosResumen(f) {
   const ses = sesionDe(f), dia = S.logs[f] || {};
   let series = 0, reps = 0;
   for (const it of ses.items) { const li = peekItem(f, it.id); if (!li || !contable(it)) continue; series += Math.min(li.done || 0, it.s); for (const v of (li.sets || []).slice(0, it.s)) if (v != null) reps += v; }
-  const min = dia.inicio ? Math.max(1, Math.round(((dia.fin || Date.now()) - dia.inicio) / 60000)) : null;
+  const min = dia.inicio ? Math.max(1, Math.round(((dia.ultimaSerie || dia.fin || Date.now()) - dia.inicio) / 60000) + (dia.ultimaSerie ? 2 : 0)) : null;
   const n = Object.keys(S.logs).filter(x => x <= f && sesionDe(x) && sesionDe(x).key !== 'DE' && (pctDia(x) || 0) > 0).length;
   return { ses, series, reps, min, n, pct: pctDia(f) || 0, recs: recordsDe(f), racha: infoRacha(f) };
 }
@@ -1220,7 +1220,7 @@ document.addEventListener('click', ev => {
     const kgInp = document.querySelector('input[data-campo=kg]');
     if (kgInp && kgInp.value !== '' && li.kg == null) li.kg = Number(kgInp.value);
     const val = inp && inp.value !== '' ? Number(inp.value) : it.r[1];
-    const dia = S.logs[f]; if (!dia.inicio) dia.inicio = Date.now();
+    const dia = S.logs[f]; if (!dia.inicio) dia.inicio = Date.now(); dia.ultimaSerie = Date.now();
     li.sets[k] = val;
     li.done = k + 1;
     alMarcarSerie(f, it, li, k, val);

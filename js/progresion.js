@@ -161,6 +161,7 @@ function analizarTexto(txt) {
     animoBajo: hay(/desmotiv|sin ganas|no tengo ganas|triste|estresad|ansios|aburrid|harto/),
     positivo: hay(/bien|genial|excelente|fuerte|con energia|motivad|facil|me senti super|increible/) && !hay(/no (me )?(senti|siento) bien|mal/)
   };
+  if (r.alarma || r.dolor) r.positivo = false;
   r.alguna = r.alarma || r.dolor || r.fatiga || r.animoBajo || r.positivo;
   return r;
 }
@@ -234,7 +235,7 @@ function revisarSesion(items, extra = {}) {
     else if (a.dolor) alertas.unshift(`En «${origen}» mencionas dolor o molestia («${txt.slice(0, 80)}»). Si es articular, localizado o va a más, no es agujeta: no progreses esa zona.`);
     if (a.fatiga) necesidades.push(`En «${origen}» dices que estás cansado o dormiste mal: prioriza dormir 8-10 h; mientras dure, se mantiene sin subir.`);
     if (a.animoBajo) necesidades.push(`En «${origen}» se nota poco ánimo: está bien hacer la sesión mínima (calentamiento + los 2 primeros ejercicios). La constancia vale más que una sesión perfecta.`);
-    if (a.positivo && !a.dolor && !a.fatiga) fuertes.push(`Te sentiste bien («${txt.slice(0, 60)}»): buen día para apretar en las series clave.`);
+    if (a.positivo && !a.dolor && !a.fatiga && !señales.yaPositivo && (señales.yaPositivo = true)) fuertes.push(`Te sentiste bien («${txt.slice(0, 60)}»): buen día para apretar en las series clave.`);
   }
   if (extra.disp && extra.disp.dolor) alertas.unshift(`Dolor ${extra.disp.dolorZona || ''} ${extra.disp.dolorInt != null ? extra.disp.dolorInt + '/10' : ''}: no progreses ese ejercicio; si se repite o pasa de 4/10, cámbialo y consúltalo.`);
   const prio = [
