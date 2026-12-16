@@ -437,7 +437,7 @@ function vistaHoy(fecha) {
   const f = ses.fase;
   h += `<section class="tarjeta resumen">
     <div><span class="fase" style="--c:${f ? f.color : '#64748b'}">${f ? 'Fase ' + esc(f.n) : ''}</span>
-    <h2>${esc(ses.n)}</h2><p class="sub">${ses.key === 'DE' ? 'Descanso activo' : '45-60 min'}${f && f.desc ? ' · ' + esc(f.desc) : ''}</p></div>
+    <h2>${esc(ses.n)}</h2><p class="sub">${ses.key === 'DE' ? 'Descanso total: recupera y duerme 8-10 h' : '45-60 min'}${f && f.desc ? ' · ' + esc(f.desc) : ''}</p></div>
     ${anillo(pct / 100, pct + '%', 'completado')}</section>`;
   for (const n of ses.notas) h += `<div class="aviso">🔧 ${esc(n)}</div>`;
   if (enDescarga(fecha)) {
@@ -678,6 +678,11 @@ function informeSemana(domingo) {
   const pesos = mediaMovil(S.medidas.filter(m => m.peso != null).map(m => ({ x: m.d, y: m.peso })), 7).filter(p => p.x <= domingo);
   const cint = S.medidas.filter(m => m.cintura != null && m.d <= domingo).sort((a, b) => a.d < b.d ? -1 : 1);
   L.push(`Peso (media 7 días): ${pesos.length ? num(pesos[pesos.length - 1].y) + ' kg' : '—'} · Cintura: ${cint.length ? num(cint[cint.length - 1].cintura) + ' cm' : '—'}`);
+  const hace7 = pesos.filter(p => p.x <= addDays(domingo, -7)).pop(), ahora = pesos[pesos.length - 1];
+  if (hace7 && ahora) {
+    const dif = ahora.y - hace7.y;
+    L.push(`Cambio de peso en la semana: ${dif > 0 ? '+' : ''}${num(dif, 2)} kg${dif < -0.5 ? ' · ALERTA: baja más de 0,5 kg/semana → comer más (a los 17 años no conviene un déficit grande)' : ''}`);
+  }
   const tests = S.pruebas.filter(r => r.d >= lunes && r.d <= domingo);
   if (tests.length) L.push(`Tests: ${tests.map(r => `${r.k} ${r.v}`).join(' · ')}`);
   const recs = calcularRecords(entradas()).lista.filter(r => r.f >= lunes && r.f <= domingo);
@@ -882,7 +887,7 @@ function vistaCalendario(mes) {
   h += '</div></div>';
   h += `<section class="tarjeta"><h3>Leyenda</h3><div class="ley">
     <span><b class="s s-TA">TA</b> Torso A</span><span><b class="s s-TB">TB</b> Torso B</span><span><b class="s s-PA">PA</b> Piernas + abdomen</span>
-    <span><b class="s s-CC">CC</b> Circuito</span><span><b class="s s-DE">DE</b> Descanso + caminata</span></div>
+    <span><b class="s s-CC">CC</b> Circuito</span><span><b class="s s-DE">DE</b> Descanso</span></div>
     <div class="ley">${PLAN.fases.map(f => `<span><i class="fdot" style="background:${f.color}"></i>${f.n}: ${fechaCorta(f.desde)} – ${fechaCorta(f.hasta)}</span>`).join('')}</div>
     ${programados ? `<p>Este mes: <b>${hechos}</b> de ${programados} sesiones completas al 100 % hasta hoy.</p>` : ''}</section>`;
   return h;
@@ -1105,10 +1110,10 @@ function icsEntrenos(hora = '17:00') {
   const dt = (f, h, m) => `${f.replace(/-/g, '')}T${pad(h)}${pad(m)}00`;
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Workout//ES', 'CALSCALE:GREGORIAN'];
   for (let f = hoyStr() > PLAN.inicio ? hoyStr() : PLAN.inicio; f <= PLAN.fin; f = addDays(f, 1)) {
-    const ses = sesionDe(f); if (!ses) continue;
-    const dur = ses.key === 'DE' ? 30 : 60, fin = hh * 60 + mm + dur;
+    const ses = sesionDe(f); if (!ses || ses.key === 'DE') continue;
+    const dur = 60, fin = hh * 60 + mm + dur;
     L.push('BEGIN:VEVENT', `UID:workout-${f}@local`, `DTSTAMP:${dt(hoyStr(), 0, 0)}`, `DTSTART:${dt(f, hh, mm)}`, `DTEND:${dt(f, Math.floor(fin / 60), fin % 60)}`,
-      `SUMMARY:${ses.key === 'DE' ? 'Caminata 25-30 min' : 'Entreno: ' + ses.n}`, 'DESCRIPTION:Abre la app Workout para ver la sesión.',
+      `SUMMARY:Entreno: ${ses.n}`, 'DESCRIPTION:Abre la app Workout para ver la sesión.',
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Entreno', 'TRIGGER:-PT10M', 'END:VALARM', 'END:VEVENT');
   }
   L.push('END:VCALENDAR');

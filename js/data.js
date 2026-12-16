@@ -125,9 +125,7 @@ const SESIONES = {
     { e: 'hollow', s: 4, r: [30, 30], d: 120, nota: '2 min de descanso entre vueltas' },
     { e: 'intervalos', s: 1, r: [10, 10], d: 0 }
   ] },
-  DE: { n: 'Descanso + caminata', corto: 'DE', items: [
-    { e: 'caminata', s: 1, r: [25, 30], d: 0 }
-  ] }
+  DE: { n: 'Descanso', corto: 'DE', items: [] }
 };
 
 const PLAN = {
@@ -149,7 +147,7 @@ const PLAN = {
     'Descanso 90 s en flexiones y dominadas, 60 s en lo demás.',
     'Progresión: al completar el máximo de repeticiones en todas las series, +1 repetición por serie, menos ayuda de la silla o +1-2 kg en la mochila.',
     'Sin barra (antes del miércoles 16 dic, cuando llegó): dominadas y colgados se cambian por remo con mochila a una mano 4x10-12 y superman 3x12.',
-    'Descanso: dormir 8-10 h. El domingo, caminata suave.'
+    'Descanso: dormir 8-10 h. El domingo, descanso total.'
   ],
   // Tests de máximo (domingos y día final)
   // Tests de máximos cada 2 semanas, al inicio de la sesión (guía de revisión)
