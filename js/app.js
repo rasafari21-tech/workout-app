@@ -1,5 +1,5 @@
 'use strict';
-/* global GRUPOS, EJ, SESIONES, PLAN, PERFIL_INICIAL, historialInicial, CREDITO_IMAGENES */
+/* global GRUPOS, EJ, SESIONES, PLAN, PERFIL_INICIAL, historialInicial, CREDITO_IMAGENES, ESCALERAS, EQUIV, SEGURIDAD, DB */
 
 // ---------- Utilidades de fecha ----------
 const pad = n => String(n).padStart(2, '0');
@@ -201,39 +201,11 @@ const descripcion = it => {
   return `${it.s} × ${repsTxt(it)}${ex.lado ? ' por lado' : ''}${it.d ? ` · ${it.d} s` : ''}`;
 };
 
-// ---------- Mapa corporal (SVG propio) ----------
-const BODY_BASE = `
-<ellipse cx="50" cy="16" rx="9" ry="11"/><rect x="45" y="24" width="10" height="9" rx="3"/>
-<path d="M28,38 Q50,29 72,38 L72,62 Q70,86 66,100 L34,100 Q30,86 28,62 Z"/>
-<ellipse cx="23" cy="58" rx="6" ry="14"/><ellipse cx="18.5" cy="84" rx="4.8" ry="12.5"/><circle cx="16.5" cy="100" r="4"/>
-<path d="M33,97 L67,97 L69,113 L50,118 L31,113 Z"/>
-<ellipse cx="41" cy="136" rx="9.5" ry="23"/><ellipse cx="40" cy="170" rx="6.5" ry="15"/><ellipse cx="39" cy="189" rx="6.5" ry="3.8"/>`;
-const ZONAS_FRENTE = [
-  ['hombros', '<ellipse cx="31" cy="41" rx="7.5" ry="6.5"/>'],
-  ['pecho', '<path d="M49,40 Q38,37 34,46 Q33.5,56 42,58.5 Q48,58.5 49,54 Z"/>'],
-  ['abdomen', '<rect x="42.5" y="61" width="7" height="10" rx="2.5"/><rect x="42.5" y="73" width="7" height="10" rx="2.5"/><rect x="42.5" y="85" width="7" height="10" rx="2.5"/><path d="M35.5,63 L40.5,62 L40.5,94 L35,89 Z"/>'],
-  ['brazos', '<ellipse cx="23" cy="59" rx="4.3" ry="10"/>'],
-  ['piernas', '<ellipse cx="41.5" cy="134" rx="7.5" ry="19"/><ellipse cx="40" cy="170" rx="4.3" ry="11"/>']
-];
-const ZONAS_ESPALDA = [
-  ['espalda', '<path d="M40,31 L50,31 L50,57 L45,51 Z"/><path d="M34,46 Q43,50 49,60 L49,80 Q38,74 33,62 Z"/><rect x="45" y="80" width="4.5" height="15" rx="2"/>'],
-  ['hombros', '<ellipse cx="31" cy="41" rx="7.5" ry="6.5"/>'],
-  ['brazos', '<ellipse cx="23" cy="59" rx="4.3" ry="10"/>'],
-  ['gluteos', '<ellipse cx="43" cy="107" rx="7.5" ry="9"/>'],
-  ['piernas', '<ellipse cx="41.5" cy="138" rx="7.3" ry="16"/><ellipse cx="40" cy="168" rx="5.6" ry="12"/>']
-];
-function cuerpo(prim = [], sec = [], { solo } = {}) {
-  const color = g => prim.includes(g) ? 'var(--musc)' : sec.includes(g) ? 'var(--musc2)' : 'var(--zona)';
-  const fig = zonas => {
-    const z = zonas.map(([g, s]) => `<g fill="${color(g)}">${s}</g>`).join('');
-    const espejo = s => `${s}<g transform="matrix(-1 0 0 1 100 0)">${s}</g>`;
-    return `<g fill="var(--piel)">${espejo(BODY_BASE)}</g>${espejo(z)}`;
-  };
-  const front = `<g>${fig(ZONAS_FRENTE)}</g>`;
-  const back = `<g transform="translate(100 0)">${fig(ZONAS_ESPALDA)}</g>`;
-  const atras = ['espalda', 'gluteos'].some(g => prim.includes(g));
-  if (solo) return `<svg class="cuerpo" viewBox="0 0 100 196" aria-hidden="true">${atras ? `<g transform="translate(-100 0)">${back}</g>` : front}</svg>`;
-  return `<svg class="cuerpo" viewBox="0 0 200 196" role="img" aria-label="Músculos: ${prim.map(g => GRUPOS[g]).join(', ')}">${front}${back}</svg>`;
+// ---------- Imágenes (© Gym visual) ----------
+const imgSrc = (ex, tipo) => `img/gv/${ex.img}.${tipo}`;
+function etiquetasMusculos(ex) {
+  if (!ex.g || !ex.g.length) return '';
+  return `<div class="musculos">${ex.g.map(g => `<span class="mus p">${GRUPOS[g]}</span>`).join('')}${(ex.g2 || []).map(g => `<span class="mus s">${GRUPOS[g]}</span>`).join('')}</div>`;
 }
 
 // ---------- Anillos ----------
@@ -483,7 +455,7 @@ function vistaHoy(fecha) {
     const grupos = (ex.g || []).map(g => GRUPOS[g]).join(' · ');
     h += `<article class="ej ${st === 'hecho' ? 'hecho' : ''} ${st === 'no' ? 'nohecho' : ''}">
       <button class="ej-main" data-ir="#/ej/${fecha}/${it.id}">
-        <div class="ej-cuerpo">${ex.g && ex.g.length ? cuerpo(ex.g, ex.g2 || [], { solo: true }) : '<div class="ej-icono">' + (ex.tipo === 'info' ? '🔥' : '🚶') + '</div>'}</div>
+        <div class="ej-thumb">${ex.img ? `<img src="${imgSrc(ex, 'jpg')}" alt="" loading="lazy" width="180" height="180">` : '<div class="ej-icono">' + (ex.tipo === 'info' ? '🔥' : '🚶') + '</div>'}</div>
         <div class="ej-info"><small>${i ? i + '. ' : ''}${esc(grupos || (ex.tipo === 'info' ? 'Preparación' : ''))}</small><h3>${esc(ex.n)}</h3>
           <p>${esc(descripcion(it))}</p>${it.nota ? `<p class="nota">${esc(it.nota)}</p>` : ''}${dots}</div>
       </button>
@@ -571,12 +543,10 @@ function vistaEjercicio(fecha, id) {
     <div class="cab-c"><h1 class="h1-ej">${esc(ex.n)}</h1><p>${esc(ses.n)} · ${esc(fechaCorta(fecha))}</p></div><span class="ico-vacio"></span></header>`;
 
   if (ex.img) {
-    const fija = ex.frame;
-    h += `<figure class="foto ${fija ? '' : 'anim'}">
-      ${fija ? `<img src="img/ej/${ex.img}${fija}.webp" alt="${esc(ex.n)}">` :
-      `<img src="img/ej/${ex.img}a.webp" alt="${esc(ex.n)} (inicio)"><img class="f2" src="img/ej/${ex.img}b.webp" alt="" aria-hidden="true">`}
-      <figcaption>Ilustración: <a href="${CREDITO_IMAGENES.fuente}" target="_blank" rel="noopener">Everkinetic</a> · <a href="${CREDITO_IMAGENES.licenciaUrl}" target="_blank" rel="noopener">CC BY-SA 4.0</a>${ex.alt ? ' · <b>imagen aproximada</b> (no hay una libre exacta)' : ''}</figcaption></figure>`;
+    h += `<figure class="foto"><img src="${imgSrc(ex, 'gif')}" alt="${esc(ex.n)}: animación" width="180" height="180">
+      <figcaption>${esc(CREDITO_IMAGENES.aviso.split(' — ')[0])} — <a href="${CREDITO_IMAGENES.url}" target="_blank" rel="noopener">gymvisual.com</a>${ex.alt ? ' · <b>animación aproximada</b>' : ''}</figcaption></figure>`;
   }
+  h += etiquetasMusculos(ex);
   const contableEj = !['info', 'intervalos', 'cardio'].includes(ex.tipo);
   const ult = contableEj ? ultimoRegistro(it.e, fecha) : null;
   if (contableEj && !ult && !S.vistas[it.e]) {
@@ -584,10 +554,6 @@ function vistaEjercicio(fecha, id) {
       <ul><li>Empieza por el mínimo del rango y prioriza la técnica.</li><li>Baja en 2-3 s y para si algo duele en una articulación.</li>
       <li>Si puedes, que un adulto mire tu técnica las primeras veces, o grábate y compárate con la ilustración.</li></ul>
       <button class="btn" data-accion="visto" data-e="${it.e}">Entendido</button></section>`;
-  }
-  if (ex.g && ex.g.length) {
-    h += `<section class="tarjeta azul mapa">${cuerpo(ex.g, ex.g2 || [])}
-      <div class="leyenda"><span><i class="lp"></i>${ex.g.map(g => GRUPOS[g]).join(', ')}</span>${ex.g2 && ex.g2.length ? `<span><i class="ls"></i>${ex.g2.map(g => GRUPOS[g]).join(', ')}</span>` : ''}</div></section>`;
   }
 
   if (ex.tipo === 'intervalos') {
@@ -773,9 +739,10 @@ function vistaProgreso(sel) {
   // Volumen semanal por músculo
   const niv = volumenSemanal();
   const orden = Object.entries(niv).sort((a, b) => b[1] - a[1]);
-  h += `<section class="tarjeta azul mapa"><h3>Volumen de los últimos 7 días</h3>${cuerpoNiveles(niv)}
-    ${orden.length ? `<div class="leyenda">${orden.map(([g, v]) => `<span>${GRUPOS[g]}: <b>${num(v)}</b> series</span>`).join('')}</div>` : '<p class="ayuda">Aún sin series esta semana.</p>'}
-    <p class="ayuda claro">Color más intenso = más series (secundarios cuentan la mitad).</p></section>`;
+  const maxV = Math.max(1, ...orden.map(o => o[1]));
+  h += `<section class="tarjeta"><h3>Volumen de los últimos 7 días</h3>
+    ${orden.length ? `<div class="barras">${orden.map(([g, v]) => `<div class="barra"><span>${GRUPOS[g]}</span><div class="bv"><i style="width:${Math.round(100 * v / maxV)}%"></i></div><b>${num(v)}</b></div>`).join('')}</div>
+    <p class="ayuda">Series por grupo muscular (los músculos secundarios cuentan la mitad).</p>` : '<p class="ayuda">Aún sin series esta semana.</p>'}</section>`;
   h += `<button class="btn sec ancho" data-ir="#/final">🏁 Resumen del plan (antes y después)</button>`;
 
   // Récords
@@ -859,9 +826,8 @@ function vistaPerfil() {
     <p class="ayuda">Guardado en ${DB.modo} · última copia: ${S.ultimaCopia ? esc(fechaCorta(S.ultimaCopia.slice(0, 10))) : 'nunca'}. Todo se guarda solo en este teléfono. Exporta de vez en cuando una copia (se guarda en Archivos) por si borras Safari o cambias de móvil.</p>
     <div class="fila-btn"><button class="btn sec peligro" data-accion="reset">Borrar todo y recargar el plan</button></div></section>`;
   h += `<section class="tarjeta creditos"><h3>Créditos de imágenes</h3>
-    <p>Ilustraciones de ejercicios: <b>${esc(CREDITO_IMAGENES.autor)}</b>, del proyecto de datos abiertos <a href="${CREDITO_IMAGENES.fuente}" target="_blank" rel="noopener">everkinetic/data</a>, con licencia <a href="${CREDITO_IMAGENES.licenciaUrl}" target="_blank" rel="noopener">${CREDITO_IMAGENES.licencia}</a>. ${esc(CREDITO_IMAGENES.cambios)} Las imágenes modificadas se comparten con la misma licencia.</p>
-    <p>Algunas ilustraciones son aproximadas (no existe una imagen libre exacta): flexiones con manos en la silla, plancha, flexiones pike, dominadas supinas, retracciones escapulares, sentadilla con mochila, peso muerto a una pierna, elevaciones de rodillas colgado, dead bug y hollow hold. Se marcan como “imagen aproximada”.</p>
-    <p>El mapa muscular está dibujado para esta app.</p></section>`;
+    <p>Animaciones e imágenes de ejercicios: <b>${esc(CREDITO_IMAGENES.aviso)}</b>. Son propiedad de Gym visual y se muestran a 180×180, tomadas del proyecto <a href="${CREDITO_IMAGENES.fuente}" target="_blank" rel="noopener">exercises-dataset</a>. Su uso se rige por los <a href="${CREDITO_IMAGENES.terminos}" target="_blank" rel="noopener">términos de Gym visual</a>.</p>
+    <p>Algunas animaciones son aproximadas (no hay una exacta): flexiones pike, colgado de la barra, superman, plancha, sentadilla con mochila, elevaciones de rodillas colgado, hollow hold e intervalos. Se marcan como «animación aproximada».</p></section>`;
   return h;
 }
 
@@ -918,12 +884,6 @@ function volumenSemanal(hasta = hoyStr()) {
     }
   }
   return niv;
-}
-function cuerpoNiveles(niv) {
-  const max = Math.max(1, ...Object.values(niv));
-  const col = g => niv[g] ? `color-mix(in srgb, var(--musc) ${Math.round(25 + 75 * niv[g] / max)}%, var(--zona))` : 'var(--zona)';
-  const fig = zonas => { const z = zonas.map(([g, sh]) => `<g fill="${col(g)}">${sh}</g>`).join(''); const esp = x => `${x}<g transform="matrix(-1 0 0 1 100 0)">${x}</g>`; return `<g fill="var(--piel)">${esp(BODY_BASE)}</g>${esp(z)}`; };
-  return `<svg class="cuerpo" viewBox="0 0 200 196" role="img" aria-label="Volumen semanal por músculo"><g>${fig(ZONAS_FRENTE)}</g><g transform="translate(100 0)">${fig(ZONAS_ESPALDA)}</g></svg>`;
 }
 function icsEntrenos(hora = '17:00') {
   const [hh, mm] = hora.split(':').map(Number);

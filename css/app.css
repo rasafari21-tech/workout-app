@@ -57,8 +57,9 @@ details.tarjeta summary { font-weight: 600; cursor: pointer; }
 .ej.hecho { box-shadow: inset 4px 0 0 var(--verde); }
 .ej.nohecho { opacity: .6; box-shadow: inset 4px 0 0 var(--rojo); }
 .ej-main { flex: 1; display: flex; gap: 12px; align-items: center; text-align: left; background: none; border: 0; color: inherit; padding: 12px 4px 12px 12px; min-width: 0; }
-.ej-cuerpo { width: 58px; height: 96px; flex: none; display: grid; place-items: center; background: rgba(255,255,255,.06); border-radius: 12px; }
-.ej-cuerpo .cuerpo { height: 88px; width: auto; }
+.ej-thumb { width: 76px; height: 76px; flex: none; border-radius: 14px; overflow: hidden; background: #fff; display: grid; place-items: center; }
+.ej-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ej-thumb .ej-icono { font-size: 30px; }
 .ej-icono { font-size: 30px; }
 .ej-info { min-width: 0; }
 .ej-info small { color: #ff9a80; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
@@ -75,22 +76,11 @@ details.tarjeta summary { font-weight: 600; cursor: pointer; }
 .mini.si.act { background: var(--verde); border-color: var(--verde); color: #fff; }
 .mini.no.act { background: var(--rojo); border-color: var(--rojo); color: #fff; }
 
-/* Cuerpo */
-.cuerpo { display: block; }
-.mapa { display: flex; flex-direction: column; align-items: center; }
-.mapa .cuerpo { width: 100%; max-width: 300px; height: auto; }
-.leyenda { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; font-size: 14px; justify-content: center; }
-.leyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-.lp { background: var(--musc); } .ls { background: var(--musc2); }
 
 /* Foto */
 .foto { margin: 0; background: #fff; border-radius: 18px; overflow: hidden; border: 1px solid var(--borde); position: relative; }
-.foto img { display: block; width: 100%; height: auto; }
-.foto.anim { display: grid; }
-.foto.anim img { grid-area: 1 / 1; }
-.foto.anim .f2 { animation: fotograma 2.4s ease-in-out infinite; }
-@keyframes fotograma { 0%, 30% { opacity: 0; } 50%, 80% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .foto.anim .f2 { animation: none; opacity: 0; } }
+.foto { text-align: center; }
+.foto img { display: block; width: 100%; max-width: 300px; height: auto; margin: 0 auto; image-rendering: auto; }
 .foto figcaption { font-size: 11px; color: #475569; padding: 6px 10px; background: #f8fafc; border-top: 1px solid #e2e8f0; }
 .foto figcaption a { color: #1d4ed8; }
 
@@ -279,5 +269,15 @@ body.con-accion #barra-timer { bottom: calc(var(--tabs) + env(safe-area-inset-bo
 .tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
 .tabla th, .tabla td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--borde); }
 .tabla th { color: var(--texto2); font-weight: 600; font-size: 12px; }
-.mapa h3 { align-self: flex-start; }
 .ayuda.claro { color: #c7d2e5; }
+
+/* ---- Animaciones Gym visual ---- */
+.musculos { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.mus { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 99px; }
+.mus.p { background: var(--musc); color: #fff; }
+.mus.s { background: color-mix(in srgb, var(--musc2) 25%, var(--superficie)); color: var(--texto); border: 1px solid var(--musc2); }
+.barras { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.barra { display: grid; grid-template-columns: 78px 1fr 36px; gap: 8px; align-items: center; font-size: 14px; }
+.barra b { text-align: right; font-variant-numeric: tabular-nums; }
+.bv { height: 10px; background: var(--borde); border-radius: 5px; overflow: hidden; }
+.bv i { display: block; height: 100%; background: var(--musc); border-radius: 5px; }

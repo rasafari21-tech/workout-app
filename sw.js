@@ -1,9 +1,9 @@
 // Service worker: funciona sin conexión. Cambia VERSION al publicar cambios.
-const VERSION = 'workout-v7';
+const VERSION = 'workout-v8';
 const ARCHIVOS = [
   './', './index.html', './css/app.css', './js/data.js', './js/db.js', './js/progresion.js', './js/app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
-  "./img/ej/0021a.webp",  "./img/ej/0021b.webp",  "./img/ej/0024a.webp",  "./img/ej/0024b.webp",  "./img/ej/0075a.webp",  "./img/ej/0075b.webp",  "./img/ej/0077a.webp",  "./img/ej/0077b.webp",  "./img/ej/0086a.webp",  "./img/ej/0086b.webp",  "./img/ej/0087a.webp",  "./img/ej/0087b.webp",  "./img/ej/0090a.webp",  "./img/ej/0090b.webp",  "./img/ej/0105a.webp",  "./img/ej/0105b.webp",  "./img/ej/0109a.webp",  "./img/ej/0109b.webp",  "./img/ej/0113a.webp",  "./img/ej/0113b.webp",  "./img/ej/0118a.webp",  "./img/ej/0118b.webp",  "./img/ej/0122a.webp",  "./img/ej/0122b.webp",  "./img/ej/0132a.webp",  "./img/ej/0132b.webp",  "./img/ej/0162a.webp",  "./img/ej/0162b.webp",  "./img/ej/0284a.webp",  "./img/ej/0284b.webp",  "./img/ej/0287a.webp",  "./img/ej/0287b.webp",
+  "./img/gv/0011.gif", "./img/gv/0011.jpg", "./img/gv/0129.gif", "./img/gv/0129.jpg", "./img/gv/0276.gif", "./img/gv/0276.jpg", "./img/gv/0279.gif", "./img/gv/0279.jpg", "./img/gv/0292.gif", "./img/gv/0292.jpg", "./img/gv/0410.gif", "./img/gv/0410.jpg", "./img/gv/0413.gif", "./img/gv/0413.jpg", "./img/gv/0459.gif", "./img/gv/0459.jpg", "./img/gv/0493.gif", "./img/gv/0493.jpg", "./img/gv/0499.gif", "./img/gv/0499.jpg", "./img/gv/0620.gif", "./img/gv/0620.jpg", "./img/gv/0652.gif", "./img/gv/0652.jpg", "./img/gv/0662.gif", "./img/gv/0662.jpg", "./img/gv/0688.gif", "./img/gv/0688.jpg", "./img/gv/0705.gif", "./img/gv/0705.jpg", "./img/gv/1326.gif", "./img/gv/1326.jpg", "./img/gv/1757.gif", "./img/gv/1757.jpg", "./img/gv/2135.gif", "./img/gv/2135.jpg", "./img/gv/3019.gif", "./img/gv/3019.jpg", "./img/gv/3224.gif", "./img/gv/3224.jpg", "./img/gv/3433.gif", "./img/gv/3433.jpg", "./img/gv/3645.gif", "./img/gv/3645.jpg", "./img/gv/3662.gif", "./img/gv/3662.jpg"
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));

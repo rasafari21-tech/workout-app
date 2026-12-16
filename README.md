@@ -23,4 +23,6 @@ Al publicar cambios, sube la constante `VERSION` de `sw.js` para que el iPhone d
 
 ## Licencias
 - Código: de uso personal del autor del repositorio.
-- Ilustraciones de ejercicios (`img/ej/`): Everkinetic, CC BY-SA 4.0. Ver `img/ej/LEEME-LICENCIA.md`.
+- Animaciones e imágenes de ejercicios (`img/gv/`): **© Gym visual — https://gymvisual.com/**, tomadas de
+  [exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset). No están cubiertas por la licencia del código;
+  ver `img/gv/AVISO.md`.
