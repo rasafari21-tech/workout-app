@@ -148,7 +148,7 @@ const PLAN = {
   inicio: '2026-12-14',
   fin: '2027-02-11',
   barra: '2026-12-16', // llegó la barra (miércoles 16 dic)
-  barraVariada: '2026-12-18', // más ejercicios de barra (alta y baja) en Torso A/B y Piernas
+  barraVariada: '2026-12-17', // más ejercicios de barra (alta y baja) en Torso A/B y Piernas
   meta: 'Bajar grasa y ganar músculo hasta el 11 de febrero de 2027. Prioridad: espalda, pecho y abdomen. 6 días, 45-60 min.',
   fases: [
     { id: 'base', n: 'Base', desde: '2026-12-14', hasta: '2027-01-03', color: '#3b82f6' },
