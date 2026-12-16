@@ -579,11 +579,51 @@ function aplicarAjustes(f) {
   dia.ajustado = true;
   return hechos;
 }
+// ---------- Envío automático al entrenador (buzón: PR en el repo privado) ----------
+const CONF_KEY = 'workout-entrenador';
+function confEntrenador() { try { return JSON.parse(localStorage.getItem(CONF_KEY)) || null; } catch (e) { return null; } }
+async function publicarEnBuzon(texto, keepalive = false) {
+  const c = confEntrenador(); if (!c || !c.token || !c.repo || !c.pr) throw new Error('sin configurar');
+  const r = await fetch(`https://api.github.com/repos/${c.repo}/issues/${c.pr}/comments`, {
+    method: 'POST', keepalive,
+    headers: { Authorization: `Bearer ${c.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: texto.slice(0, 60000) })
+  });
+  if (!r.ok) throw new Error('GitHub respondió ' + r.status);
+}
+function encolarEnvio(clave) { S.porEnviar = S.porEnviar || {}; S.enviados = S.enviados || {}; if (!S.enviados[clave]) S.porEnviar[clave] = true; }
+let enviando = false;
+async function intentarEnvios(keepalive = false, forzar = null) {
+  if (enviando || !S || !confEntrenador()) return;
+  S.porEnviar = S.porEnviar || {}; S.enviados = S.enviados || {};
+  // check-in semanal: el domingo anterior a hoy, si hubo entrenos esa semana
+  const hoy = hoyStr(), d = parse(hoy), dom = addDays(hoy, -((d.getDay() + 7) % 7 || 7));
+  if (dom >= PLAN.inicio && !S.enviados['sem-' + dom] && [...Array(7).keys()].some(i => S.logs[addDays(dom, -i)])) S.porEnviar['sem-' + dom] = true;
+  enviando = true;
+  try {
+    for (const clave of Object.keys(S.porEnviar)) {
+      const [tipo, f] = [clave.slice(0, 3), clave.slice(4)];
+      if (clave !== forzar && tipo === 'ses' && ruta[0] === 'fin' && ruta[1] === f && document.visibilityState === 'visible' && !keepalive) continue; // aún en el resumen
+      const texto = tipo === 'ses' ? informeSesion(f) : informeSemana(f);
+      try {
+        await publicarEnBuzon(`<!-- workout:${clave} -->\n${texto}`, keepalive);
+        delete S.porEnviar[clave]; S.enviados[clave] = new Date().toISOString(); guardar();
+        if (!keepalive) toast(tipo === 'ses' ? '📨 Informe enviado al entrenador' : '📨 Check-in semanal enviado');
+      } catch (e) { S.ultimoErrorEnvio = String(e.message || e); guardar(); break; }
+    }
+  } finally { enviando = false; }
+}
+window.addEventListener('hashchange', () => intentarEnvios());
+window.addEventListener('online', () => intentarEnvios());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') intentarEnvios(true); else intentarEnvios(); });
+
 function finalizarSesion(f, irAResumen = true) {
   const dia = S.logs[f] = S.logs[f] || { items: {}, nota: '' };
   if (!dia.inicio) dia.inicio = Date.now();
   if (!dia.fin) dia.fin = Date.now();
   const aj = aplicarAjustes(f);
+  encolarEnvio('ses-' + f);
+  if (parse(f).getDay() === 0) encolarEnvio('sem-' + f);
   guardar(); pararTimer();
   if (aj.length) setTimeout(() => toast(`🔧 Plan reajustado: ${aj.map(c => EJ[c.despues].n).join(', ')}`), 400);
   if (irAResumen) ir(`#/fin/${f}`);
@@ -993,6 +1033,13 @@ function vistaPerfil() {
     <label class="btn sec">⬆️ Importar<input type="file" accept="application/json,.json" data-accion-change="importar" hidden></label></div>
     <p class="ayuda">Guardado en ${DB.modo} · última copia: ${S.ultimaCopia ? esc(fechaCorta(S.ultimaCopia.slice(0, 10))) : 'nunca'}. Todo se guarda solo en este teléfono. Exporta de vez en cuando una copia (se guarda en Archivos) por si borras Safari o cambias de móvil.</p>
     <div class="fila-btn"><button class="btn sec peligro" data-accion="reset">Borrar todo y recargar el plan</button></div></section>`;
+  const conf = confEntrenador();
+  h += `<section class="tarjeta"><h3>🤖 Entrenador automático</h3>
+    <p class="ayuda">Al terminar cada sesión (y los domingos), la app publica tu informe en el buzón privado de tu repositorio Workout y Claude lo revisa al momento. El token se guarda solo en este teléfono y no entra en las copias de seguridad.</p>
+    ${conf ? `<p>Estado: <b>conectado</b> a ${esc(conf.repo)} #${conf.pr}${S.ultimoErrorEnvio ? ` · <span class="nota">último error: ${esc(S.ultimoErrorEnvio)}</span>` : ''}${Object.keys(S.porEnviar || {}).length ? ` · pendientes: ${Object.keys(S.porEnviar).length}` : ''}</p>` : ''}
+    <label>Token de GitHub (fine-grained)<input id="gh-token" type="password" autocomplete="off" placeholder="${conf ? '•••••• (guardado)' : 'github_pat_…'}"></label>
+    <div class="form-fila"><label>Repositorio<input id="gh-repo" type="text" value="${esc(conf ? conf.repo : 'rasafari21-tech/Workout')}"></label><label>Buzón (PR nº)<input id="gh-pr" type="number" value="${conf ? conf.pr : 1}"></label></div>
+    <div class="fila-btn"><button class="btn" data-accion="conf-guardar">Guardar y probar</button>${conf ? '<button class="btn sec" data-accion="conf-borrar">Quitar</button>' : ''}</div></section>`;
   h += `<section class="tarjeta creditos"><h3>Créditos de imágenes</h3>
     <p>Animaciones e imágenes de ejercicios: <b>${esc(CREDITO_IMAGENES.aviso)}</b>. Son propiedad de Gym visual y se muestran a 180×180, tomadas del proyecto <a href="${CREDITO_IMAGENES.fuente}" target="_blank" rel="noopener">exercises-dataset</a>. Su uso se rige por los <a href="${CREDITO_IMAGENES.terminos}" target="_blank" rel="noopener">términos de Gym visual</a>.</p>
     <p>Algunas animaciones son aproximadas (no hay una exacta): flexiones pike, colgado de la barra, superman, plancha, sentadilla con mochila, elevaciones de rodillas colgado, hollow hold e intervalos. Se marcan como «animación aproximada».</p></section>`;
@@ -1108,8 +1155,11 @@ function vistaResumen(f) {
   h += seccionRevision(f);
   const aj = (S.cambios || []).filter(c => c.fecha === f && !c.deshecho);
   if (aj.length) h += `<section class="tarjeta ajustes"><h3>🔧 Plan reajustado</h3><ul>${aj.map(c => `<li><b>${esc(EJ[c.antes].n)} → ${esc(EJ[c.despues].n)}</b> desde el ${esc(fechaCorta(c.desde))}<br><small>${esc(c.motivo)}</small></li>`).join('')}</ul></section>`;
-  h += `<button class="btn ancho" data-accion="informe" data-f="${f}">📨 Enviar informe al entrenador</button>
-    <p class="ayuda">Comparte el informe y pégalo en el chat con Claude: lo revisa con la guía, ajusta tu plan y anota el cambio.</p>`;
+  const conf = confEntrenador(), env = (S.enviados || {})['ses-' + f];
+  h += conf ? `<div class="aviso envio">${env ? `📨 Informe enviado al entrenador (${esc(new Date(env).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }))}). Si cambias algo, toca «Reenviar».` : '📨 El informe se enviará automáticamente al salir de esta pantalla (con lo que escribas aquí).'}
+      <button class="chip" data-accion="informe" data-f="${f}">${env ? 'Reenviar' : 'Enviar ya'}</button></div>`
+    : `<button class="btn ancho" data-accion="informe" data-f="${f}">📨 Enviar informe al entrenador</button>
+    <p class="ayuda">Activa el envío automático en Perfil → «Entrenador automático», o comparte el informe y pégalo en el chat.</p>`;
   h += chipRacha();
   h += `<div class="fila-btn"><button class="btn" data-accion="compartir" data-f="${f}">📤 Compartir imagen</button><button class="btn sec" data-ir="#/hoy/${f}">Volver</button></div>`;
   return h;
@@ -1203,7 +1253,17 @@ document.addEventListener('click', ev => {
   } else if (a === 'deshacer-cambio') { if (confirm('¿Deshacer este ajuste del plan?')) { deshacerCambio(Number(t.dataset.i)); guardar(); render(); }
   } else if (a === 'compartir') { compartirResumen(f);
   } else if (a === 'srpe') { const dia = S.logs[f] = S.logs[f] || { items: {}, nota: '' }; dia.srpe = Number(t.dataset.v); guardar(); render();
-  } else if (a === 'informe') { compartirTexto(informeSesion(f), `Sesión ${f}`);
+  } else if (a === 'informe') {
+    if (confEntrenador()) { if (S.enviados) delete S.enviados['ses-' + f]; encolarEnvio('ses-' + f); intentarEnvios(false, 'ses-' + f).then(render); }
+    else compartirTexto(informeSesion(f), `Sesión ${f}`);
+  } else if (a === 'conf-guardar') {
+    const tok = document.getElementById('gh-token').value.trim(), repo = document.getElementById('gh-repo').value.trim(), pr = Number(document.getElementById('gh-pr').value);
+    const prev = confEntrenador() || {};
+    localStorage.setItem(CONF_KEY, JSON.stringify({ token: tok || prev.token, repo, pr }));
+    publicarEnBuzon('✅ Prueba de conexión desde la app Workout.').then(() => { toast('✅ Conectado: los informes se enviarán solos'); S.ultimoErrorEnvio = null; guardar(); render(); intentarEnvios(); })
+      .catch(e => { alert('No se pudo enviar: ' + e.message + '. Revisa el token (permiso «Pull requests: lectura y escritura» en el repositorio Workout).'); });
+  } else if (a === 'conf-borrar') {
+    if (confirm('¿Quitar el envío automático y borrar el token de este teléfono?')) { localStorage.removeItem(CONF_KEY); render(); }
   } else if (a === 'informe-semana') { compartirTexto(informeSemana(f), `Check-in ${f}`);
   } else if (a === 'disp-editar') { render.editarDisp = f; render();
   } else if (a === 'cal-add') { const li = logItem(f, id); (li.cal = li.cal || []).push(null); guardar(); render();
@@ -1373,6 +1433,7 @@ cargar().then(() => {
   setTema();
   if (!location.hash) location.replace('#/hoy');
   render();
+  intentarEnvios();
 });
 document.getElementById('bt-pausa').addEventListener('click', () => pausarTimer());
 document.getElementById('bt-stop').addEventListener('click', () => pararTimer());

@@ -302,3 +302,5 @@ body.con-accion #barra-timer { bottom: calc(var(--tabs) + env(safe-area-inset-bo
 
 .ajustes { border-left: 4px solid var(--verde); }
 .tachado { text-decoration: line-through; opacity: .6; }
+
+.aviso.envio { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
