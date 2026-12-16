@@ -96,7 +96,7 @@ function sesionDe(fecha) {
       items.splice(idx, 0,
         { e: 'remo_mochila', s: 4, r: [10, 12], d: 60, nota: 'Sin barra: sustituye a dominadas y colgados.' },
         { e: 'superman', s: 3, r: [12, 12], d: 60, nota: 'Sin barra: sustituye a dominadas y colgados.' });
-      notas.push('Sin barra hasta el jueves 17 dic: dominadas y colgados cambiados por remo con mochila 4x10-12 y superman 3x12.');
+      notas.push('Sin barra (llegó el miércoles 16 dic): dominadas y colgados cambiados por remo con mochila 4x10-12 y superman 3x12.');
     }
   }
   if (key === 'PA' && !conBarra) {

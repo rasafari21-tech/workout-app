@@ -131,7 +131,7 @@ const SESIONES = {
 const PLAN = {
   inicio: '2026-12-14',
   fin: '2027-02-11',
-  barra: '2026-12-17', // llega la barra (jueves)
+  barra: '2026-12-16', // llegó la barra (miércoles 16 dic)
   meta: 'Bajar grasa y ganar músculo hasta el 11 de febrero de 2027. Prioridad: espalda, pecho y abdomen. 6 días, 45-60 min.',
   fases: [
     { id: 'base', n: 'Base', desde: '2026-12-14', hasta: '2027-01-03', color: '#3b82f6' },
@@ -146,7 +146,7 @@ const PLAN = {
     'Baja en 2-3 s.',
     'Descanso 90 s en flexiones y dominadas, 60 s en lo demás.',
     'Progresión: al completar el máximo de repeticiones en todas las series, +1 repetición por serie, menos ayuda de la silla o +1-2 kg en la mochila.',
-    'Sin barra (hasta el jueves 17 dic): dominadas y colgados se cambian por remo con mochila a una mano 4x10-12 y superman 3x12.',
+    'Sin barra (antes del miércoles 16 dic, cuando llegó): dominadas y colgados se cambian por remo con mochila a una mano 4x10-12 y superman 3x12.',
     'Descanso: dormir 8-10 h. El domingo, caminata suave.'
   ],
   // Tests de máximo (domingos y día final)
