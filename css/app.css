@@ -281,3 +281,21 @@ body.con-accion #barra-timer { bottom: calc(var(--tabs) + env(safe-area-inset-bo
 .barra b { text-align: right; font-variant-numeric: tabular-nums; }
 .bv { height: 10px; background: var(--borde); border-radius: 5px; overflow: hidden; }
 .bv i { display: block; height: 100%; background: var(--musc); border-radius: 5px; }
+
+/* ---- Revisión de sesión y disposición ---- */
+.disp { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; border-radius: 14px; padding: 10px 14px; margin: 8px 0; border: 1px solid var(--borde); background: var(--superficie); }
+.disp p { margin: 4px 0 0; font-size: 13px; color: var(--texto2); } .disp small { color: var(--texto2); }
+.disp-verde { border-left: 5px solid var(--verde); } .disp-amarillo { border-left: 5px solid #eab308; } .disp-rojo { border-left: 5px solid var(--rojo); }
+.dispf .esc { margin-top: 10px; }
+.esc-op { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 4px; }
+.esc-op input { position: absolute; opacity: 0; pointer-events: none; }
+.esc-op label { margin: 0; text-align: center; padding: 9px 0; border-radius: 10px; border: 1px solid var(--borde); background: var(--fondo); color: var(--texto); font-weight: 700; }
+.esc-op input:checked + label { background: var(--azul-osc); color: #fff; border-color: var(--azul-osc); }
+.srpe { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.revision .foco { background: color-mix(in srgb, var(--azul) 10%, transparent); border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; }
+.revision .foco small { display: block; color: var(--texto2); font-size: 12px; font-weight: 600; text-transform: uppercase; }
+.revision ul { font-size: 14px; }
+.decisiones { list-style: none; padding: 0 !important; } .decisiones li { padding: 6px 0; border-bottom: 1px solid var(--borde); }
+.decisiones small { color: var(--texto2); }
+.dec { font-weight: 700; font-size: 13px; padding: 1px 8px; border-radius: 99px; background: var(--borde); }
+.dec-progresar { background: var(--verde); color: #fff; } .dec-regresar { background: var(--rojo); color: #fff; } .dec-cambiar { background: #eab308; color: #111; } .dec-mantener { background: #94a3b8; color: #fff; } .dec-sumar { background: var(--azul); color: #fff; }

@@ -58,6 +58,8 @@ const EJ = {
     cue: 'Manos en el borde de la silla, baja hasta ~90° de codo, hombros lejos de las orejas.' },
   plancha: { n: 'Plancha', tipo: 'tiempo', g: ['abdomen'], g2: ['hombros'], img: '2135', alt: true,
     cue: 'Antebrazos o manos en el suelo, cuerpo recto, aprieta abdomen y glúteos. Respira.' },
+  plancha_rkc: { n: 'Plancha RKC (palanca larga)', tipo: 'tiempo', g: ['abdomen'], g2: ['hombros', 'gluteos'], img: '2135', alt: true,
+    cue: 'Codos un poco por delante de los hombros, aprieta glúteos y mete la pelvis (retroversión), tira de los codos hacia los pies. Mucho más dura que la plancha normal: 10-30 s bastan.' },
   plancha_lat: { n: 'Plancha lateral', tipo: 'tiempo', g: ['abdomen'], g2: ['hombros'], img: '0705', lado: true,
     cue: 'Codo bajo el hombro, cadera alta y en línea.' },
   sentadilla: { n: 'Sentadilla con mochila bajando en 3 s', g: ['piernas'], g2: ['gluteos'], img: '0413', alt: true, peso: true,
@@ -115,11 +117,11 @@ const SESIONES = {
   ] },
   CC: { n: 'Circuito cuerpo completo', corto: 'CC', circuito: true, items: [
     { e: 'calentamiento' },
-    { e: 'flex', s: 4, r: [5, 5], d: 0, nota: 'Vuelta: pasa al siguiente sin descanso' },
-    { e: 'dom_neg', s: 4, r: [2, 2], d: 0 },
+    { e: 'flex', s: 4, r: [5, 5], d: 0, nota: 'Vuelta: pasa al siguiente sin descanso. Deja 3+ en reserva (ayer fue torso).' },
+    { e: 'dom_neg', s: 4, r: [2, 2], d: 0, nota: 'Deja 3+ en reserva: el torso del viernes fue hace 24 h.' },
     { e: 'sentadilla_c', s: 4, r: [15, 15], d: 0 },
-    { e: 'remo_mochila', s: 4, r: [10, 10], d: 0 },
-    { e: 'fondos', s: 4, r: [12, 12], d: 0 },
+    { e: 'remo_mochila', s: 4, r: [10, 10], d: 0, nota: 'Deja 3+ en reserva.' },
+    { e: 'fondos', s: 4, r: [12, 12], d: 0, nota: 'Deja 3+ en reserva.' },
     { e: 'hollow', s: 4, r: [30, 30], d: 120, nota: '2 min de descanso entre vueltas' },
     { e: 'intervalos', s: 1, r: [10, 10], d: 0 }
   ] },
@@ -150,12 +152,15 @@ const PLAN = {
     'Descanso: dormir 8-10 h. El domingo, caminata suave.'
   ],
   // Tests de máximo (domingos y día final)
-  tests: ['2026-12-27', '2027-01-10', '2027-01-24', '2027-02-07', '2027-02-11'],
+  // Tests de máximos cada 2 semanas, al inicio de la sesión (guía de revisión)
+  tests: ['2026-12-28', '2027-01-18', '2027-02-01', '2027-02-11'],
+  // Descarga planificada (semana 5): mismas variantes y carga, ~la mitad de series, RIR 3-4
+  descargas: [{ desde: '2027-01-11', hasta: '2027-01-17' }],
   // Lunes..Domingo (getDay: 0=domingo)
   semana: { 1: 'TA', 2: 'PA', 3: 'TB', 4: 'PA', 5: 'VIERNES', 6: 'CC', 0: 'DE' },
   pruebas: [
     { k: 'flexiones', n: 'Flexiones seguidas', u: 'reps', inicio: '6-8', ini: 8, meta: 15, bueno: 12 },
-    { k: 'dominadas', n: 'Dominadas seguidas', u: 'reps', inicio: '1-2', ini: 2, meta: 6, metaTxt: '5-6', bueno: 4, buenoTxt: '4-5' },
+    { k: 'dominadas', n: 'Dominadas seguidas', u: 'reps', inicio: '1-2', ini: 2, meta: 6, metaTxt: '5-6', bueno: 4, buenoTxt: '3-5' },
     { k: 'plancha', n: 'Plancha', u: 's', inicio: '45 s', ini: 45, meta: 90, bueno: 75 },
     { k: 'fondos', n: 'Fondos en silla', u: 'reps', inicio: '20-30', ini: 30, meta: null },
     { k: 'sentadillas', n: 'Sentadillas', u: 'reps', inicio: '20-30', ini: 30, meta: null }
@@ -168,7 +173,7 @@ const ESCALERAS = {
     criterio: 'Pasa al siguiente cuando hagas el máximo del rango en todas las series con 1-2 en reserva, en dos sesiones seguidas.' },
   empuje: { n: 'Empuje (pecho)', pasos: ['flex_mesa', 'flex_manos_silla', 'flex', 'flex_pausa', 'flex_pies_silla', 'pike'],
     criterio: 'Pasa al siguiente con 3 series de 12 limpias (o el máximo del rango) y 1-2 en reserva.' },
-  core: { n: 'Core (abdomen)', pasos: ['dead_bug', 'plancha', 'plancha_lat', 'hollow', 'elev_piernas', 'elev_rod_colgado'],
+  core: { n: 'Core (abdomen)', pasos: ['dead_bug', 'plancha', 'plancha_rkc', 'plancha_lat', 'hollow', 'elev_piernas', 'elev_rod_colgado'],
     criterio: 'Pasa al siguiente cuando completes todas las series sin perder la postura (zona lumbar estable).' },
   piernas: { n: 'Piernas', pasos: ['sentadilla_c', 'sentadilla', 'bulgara'],
     criterio: 'Pasa al siguiente cuando hagas el máximo del rango con buena técnica y 1-2 en reserva.' }

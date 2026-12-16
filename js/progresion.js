@@ -34,7 +34,7 @@ function sugerir(it, ex, ult, esc = {}, descarga = false) {
   if (descarga) {
     const reps = rellena(prev.map(v => v == null ? null : Math.max(mn, Math.min(v, mx))), mn).slice(0, s);
     return { tipo: 'descarga', reps, kg: kgPrev, titulo: `Descarga: ${fmt(reps)}`,
-      motivo: `${antes} Semana de descarga: la mitad de series, sin subir repeticiones ni peso. Termina con 3 o más en reserva.` };
+      motivo: `${antes} Sesión reducida (descarga o día ligero): menos series, sin subir repeticiones ni peso. Termina con 2-3 o más en reserva.` };
   }
   if (completas && fallo) {
     const reps = rellena(prev, mx);
@@ -43,6 +43,11 @@ function sugerir(it, ex, ult, esc = {}, descarga = false) {
   }
   if (completas) {
     if (ex.tipo === 'tiempo') {
+      if (esc.sig && best >= 60) {
+        const reps = Array(s).fill(Math.max(20, mn - 10));
+        return { tipo: 'subir', reps, kg: null, variante: esc.sig, titulo: `Cambia a «${esc.sig.n}»`,
+          motivo: `${antes} Ya aguantas 60 s o más con buena postura: más segundos aportan poco. Pasa a «${esc.sig.n}» (más difícil) y deja la plancha larga solo para los tests.` };
+      }
       const reps = rellena(prev.map(v => v + 5), mx + 5);
       return { tipo: 'subir', reps, kg: null, titulo: `Sube: ${fmt(reps)}`, motivo: `${antes} Aguantaste el máximo en todas las series: +5 s por serie.` };
     }
@@ -142,4 +147,89 @@ function debeDescargar(series, rirs) {
   return { si: motivos.length > 0 || (ult.length >= 6 && fallos >= 5), bajan: motivos, fallos };
 }
 
-if (typeof module !== 'undefined') module.exports = { sugerir, mediaMovil, calcularRecords, esRecord, rachaSemanal, debeDescargar };
+// ---------- Revisión post-sesión (reglas de docs/guia-revision-sesiones.md) ----------
+const RIR_TXT = r => r === 0 ? '0' : r === 1 ? '1-2' : r === 3 ? '3+' : '–';
+
+/** Analiza un ejercicio de la sesión. x: {e, n, s, r:[mn,mx], sets, rir, kg, tiempo, peso, st, prev:{sets,kg}|null, prev2:{sets,kg}|null, record} */
+function analizarEjercicio(x) {
+  const out = { e: x.e, n: x.n, fuertes: [], necesidades: [], alertas: [], decision: null, motivo: '' };
+  const vals = (x.sets || []).slice(0, x.s).filter(v => v != null);
+  const u = x.tiempo ? ' s' : '';
+  if (!vals.length) {
+    if (x.st === 'no') { out.necesidades.push(`${x.n}: no se hizo.`); out.decision = 'mantener'; out.motivo = 'No hecho: repetir la próxima vez sin cambios.'; }
+    return out;
+  }
+  const [mn, mx] = x.r, rir = (x.rir || []).slice(0, x.s);
+  const total = vals.reduce((a, v) => a + v, 0);
+  const tot = o => o ? o.sets.slice(0, x.s).filter(v => v != null).reduce((a, v) => a + v, 0) : null;
+  const tPrev = tot(x.prev), tPrev2 = tot(x.prev2);
+  const mismaCarga = o => o && (o.kg || 0) === (x.kg || 0);
+  const caida = vals.length >= 2 && vals[0] > 0 ? (vals[0] - vals[vals.length - 1]) / vals[0] : null;
+  const todasTope = vals.length >= x.s && vals.every(v => v >= mx);
+  const algunaFacil = rir.some(v => v === 3);
+  const falloPronto = rir.slice(0, 2).some(v => v === 0) && x.s > 2;
+  const primeraBaja = vals[0] < mn;
+  const prevTope = x.prev && x.prev.sets.slice(0, x.s).filter(v => v != null).length >= x.s && x.prev.sets.slice(0, x.s).every(v => v != null && v >= mx);
+  const prevPrimeraBaja = x.prev && x.prev.sets[0] != null && x.prev.sets[0] < mn;
+
+  // Puntos fuertes
+  if (x.record) out.fuertes.push(`${x.n}: ¡récord! ${x.record}.`);
+  if (tPrev != null && mismaCarga(x.prev) && total > tPrev + 1) out.fuertes.push(`${x.n}: +${total - tPrev}${u || ' reps'} totales frente a la vez anterior (${tPrev} → ${total}).`);
+  if (todasTope) out.fuertes.push(`${x.n}: máximo del rango (${mx}${u}) en todas las series.`);
+  if (caida != null && caida <= 0.2 && rir.some(v => v === 1) && !todasTope && vals.length >= 3) out.fuertes.push(`${x.n}: series constantes (caída ${Math.round(caida * 100)} %) con 1-2 en reserva, como pide el plan.`);
+
+  // Alertas de coherencia y técnica
+  if (caida != null && caida > 0.33 && vals.length >= 2) out.alertas.push(`${x.n}: las repeticiones caen ${Math.round(caida * 100)} % de la primera a la última serie. Revisa que respetes el descanso; si fue correcto, la primera serie estaba más cerca del fallo de lo que marcaste.`);
+  if (caida === 0 && vals.length >= 3 && rir.length && rir.every(v => v === 1)) out.alertas.push(`${x.n}: sin ninguna caída con «1-2 en reserva» en todas: probablemente te quedaban más. Cuenta como «3+».`);
+  if (tPrev != null && mismaCarga(x.prev) && tPrev > 0 && total > tPrev * 1.3 && total - tPrev >= 3) out.alertas.push(`${x.n}: subiste más de un 30 % de golpe (${tPrev} → ${total}). Comprueba que el recorrido y el ritmo fueron completos.`);
+
+  // Decisión (una por ejercicio)
+  if (falloPronto) { out.decision = 'regresar'; out.motivo = 'Fallo (0 en reserva) ya en las primeras series: baja 2-4 kg o usa una variante más fácil y cuenta solo repeticiones limpias.'; out.necesidades.push(`${x.n}: llegaste al fallo demasiado pronto.`); }
+  else if (primeraBaja && prevPrimeraBaja) { out.decision = 'regresar'; out.motivo = `Primera serie por debajo de ${mn}${u} dos sesiones seguidas: variante más fácil o menos mochila.`; out.necesidades.push(`${x.n}: dos sesiones por debajo del rango.`); }
+  else if (primeraBaja) { out.decision = 'mantener'; out.motivo = `Una sesión por debajo de ${mn}${u}: se mantiene y se anota el contexto (sueño, descanso). Si se repite, se regresa.`; out.necesidades.push(`${x.n}: por debajo del mínimo del rango.`); }
+  else if (todasTope && (algunaFacil || x.peso)) { out.decision = 'progresar'; out.motivo = x.peso ? 'Tope del rango en todas las series: +1-2 kg de mochila y vuelve al mínimo del rango.' : 'Tope del rango con series fáciles (3+): sube +1 repetición por serie o menos ayuda.'; }
+  else if (todasTope && prevTope) { out.decision = 'progresar (variante)'; out.motivo = 'Tope del rango con técnica limpia dos sesiones seguidas: sube un peldaño de la escalera.'; }
+  else if (todasTope) { out.decision = 'sumar'; out.motivo = 'Tope del rango esta vez: repite y, si vuelve a salir limpio, sube de variante o de carga.'; }
+  else if (tPrev != null && tPrev2 != null && mismaCarga(x.prev) && mismaCarga(x.prev2) && total <= tPrev && tPrev <= tPrev2) {
+    out.decision = 'cambiar una variable'; out.motivo = 'Sin progreso en 3 sesiones con la misma carga: cambia UNA cosa (tempo, pausa, +1 serie o microcarga) y anótalo.'; out.necesidades.push(`${x.n}: estancado 3 sesiones.`);
+  } else { out.decision = 'sumar'; out.motivo = 'Dentro del rango: misma carga y variante, intenta +1 repetición en al menos una serie.'; }
+  if (algunaFacil && out.decision === 'sumar') out.motivo += ' Marcaste «3+»: aprieta más, esas series casi no cuentan como duras.';
+  return out;
+}
+
+/** Revisión completa. items: lista para analizarEjercicio; extra: {pct, disp, pendientes:[nombres no hechos]} */
+function revisarSesion(items, extra = {}) {
+  const ej = items.map(analizarEjercicio).filter(a => a.decision);
+  const fuertes = ej.flatMap(a => a.fuertes), necesidades = ej.flatMap(a => a.necesidades), alertas = ej.flatMap(a => a.alertas);
+  if (extra.pct === 100) fuertes.unshift('Sesión completa al 100 %.');
+  else if (extra.pct != null && extra.pct < 80) necesidades.unshift(`Sesión al ${extra.pct} %: anota por qué para saber si fue cansancio, tiempo o dolor.`);
+  if (extra.disp && extra.disp.semaforo !== 'verde') alertas.unshift(`Llegaste en ${extra.disp.semaforo} (Hooper ${extra.disp.suma}): fue un día reducido. Las decisiones de abajo son para la próxima sesión normal; si hoy rindió bajo, no cuenta como estancamiento.`);
+  if (extra.disp && extra.disp.dolor) alertas.unshift(`Dolor ${extra.disp.dolorZona || ''} ${extra.disp.dolorInt != null ? extra.disp.dolorInt + '/10' : ''}: no progreses ese ejercicio; si se repite o pasa de 4/10, cámbialo y consúltalo.`);
+  const prio = [
+    ej.find(a => a.decision === 'regresar'),
+    ej.find(a => a.alertas.length),
+    ej.find(a => a.decision === 'cambiar una variable'),
+    ej.find(a => a.decision && a.decision.startsWith('progresar')),
+    ej.find(a => a.decision === 'sumar')
+  ].find(Boolean);
+  let foco = 'Repite la sesión con la misma técnica y busca +1 repetición.';
+  if (extra.disp && extra.disp.dolor) foco = 'Primero el dolor: variante sin dolor y no progreses esa zona.';
+  else if (prio) foco = prio.decision !== 'regresar' && prio.alertas.length ? prio.alertas[0] : `${prio.n}: ${prio.motivo}`;
+  return { ejercicios: ej, fuertes: fuertes.slice(0, 4), necesidades: necesidades.slice(0, 4), alertas, foco };
+}
+
+/** Semáforo de disposición (Hooper 1-7, más alto = peor). medias: sumas previas (para comparar desde la semana 3). */
+function semaforoDisposicion(d, sumasPrevias = []) {
+  const items = [d.sueno, d.estres, d.fatiga, d.agujetas].map(Number);
+  const suma = items.reduce((a, v) => a + (v || 0), 0);
+  let semaforo = 'verde', motivo = 'Plan normal.';
+  const base = sumasPrevias.length >= 10 ? sumasPrevias.reduce((a, v) => a + v, 0) / sumasPrevias.length : null;
+  if (d.enfermo || (d.dolor && Number(d.dolorInt) >= 4) || items.some(v => v === 7)) {
+    semaforo = 'rojo'; motivo = d.enfermo ? 'Síntomas de enfermedad: no entrenes hoy. Vuelve con 24 h sin fiebre y de forma gradual.' : d.dolor && Number(d.dolorInt) >= 4 ? 'Dolor de 4/10 o más: no entrenes esa zona; si es articular o empeora, consúltalo.' : 'Algo está en 7/7: hoy solo caminata o movilidad.';
+  } else if (items.some(v => v >= 6) || (base != null && suma >= base + 4) || (d.horas != null && d.horas !== '' && Number(d.horas) < 7)) {
+    semaforo = 'amarillo'; motivo = 'Sesión ligera: mismos ejercicios y carga, una serie menos por ejercicio, 2-3 en reserva y sin progresar.';
+  }
+  return { suma, semaforo, motivo };
+}
+
+if (typeof module !== 'undefined') module.exports = { sugerir, mediaMovil, calcularRecords, esRecord, rachaSemanal, debeDescargar, analizarEjercicio, revisarSesion, semaforoDisposicion };

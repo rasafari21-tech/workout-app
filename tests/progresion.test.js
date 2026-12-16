@@ -67,4 +67,39 @@ t('descarga: dos bajadas seguidas o muchos fallos', () => {
   assert.equal(P.debeDescargar({ a: [8, 9, 8] }, [1, 1, 3]).si, false);
   assert.equal(P.debeDescargar({}, [0, 0, 0, 0, 0, 1]).si, true);
 });
+t('plancha: a partir de 60 s propone la variante más difícil', () => {
+  const r = P.sugerir(it(2, [40, 40]), plancha, ult(2, [40, 40], [60, 60]), { sig: { e: 'plancha_rkc', n: 'Plancha RKC' } });
+  assert.equal(r.variante.e, 'plancha_rkc');
+});
+const base = { e: 'x', n: 'Flexiones', s: 3, r: [6, 10], rir: [], kg: null, st: null, prev: null, prev2: null };
+t('revisión: tope + 3+ → progresar', () => {
+  const a = P.analizarEjercicio({ ...base, sets: [10, 10, 10], rir: [3, 1, 1] }); assert.equal(a.decision, 'progresar');
+});
+t('revisión: fallo en serie 1 → regresar', () => {
+  const a = P.analizarEjercicio({ ...base, sets: [7, 5, 4], rir: [0, 0, 0] }); assert.equal(a.decision, 'regresar');
+});
+t('revisión: por debajo del mínimo una vez → mantener; dos veces → regresar', () => {
+  assert.equal(P.analizarEjercicio({ ...base, sets: [5, 5, 4] }).decision, 'mantener');
+  assert.equal(P.analizarEjercicio({ ...base, sets: [5, 5, 4], prev: { sets: [5, 4, 4], kg: null } }).decision, 'regresar');
+});
+t('revisión: estancado 3 sesiones → cambiar una variable', () => {
+  const a = P.analizarEjercicio({ ...base, sets: [8, 7, 7], prev: { sets: [8, 7, 7], kg: null }, prev2: { sets: [8, 8, 7], kg: null } });
+  assert.equal(a.decision, 'cambiar una variable');
+});
+t('revisión: alertas de caída grande, caída cero con 1-2 y salto >30 %', () => {
+  assert.ok(P.analizarEjercicio({ ...base, sets: [10, 7, 5] }).alertas.length);
+  assert.ok(P.analizarEjercicio({ ...base, sets: [8, 8, 8], rir: [1, 1, 1] }).alertas.some(x => x.includes('3+')));
+  assert.ok(P.analizarEjercicio({ ...base, sets: [10, 10, 9], prev: { sets: [7, 7, 6], kg: null } }).alertas.some(x => x.includes('30 %')));
+});
+t('revisión completa: foco prioriza regresar', () => {
+  const r = P.revisarSesion([{ ...base, sets: [10, 10, 10], rir: [3] }, { ...base, e: 'y', n: 'Dominadas', sets: [2, 1, 1], rir: [0, 0, 0] }], { pct: 100 });
+  assert.ok(r.foco.startsWith('Dominadas')); assert.equal(r.fuertes[0], 'Sesión completa al 100 %.');
+});
+t('disposición: verde, amarillo y rojo', () => {
+  assert.equal(P.semaforoDisposicion({ sueno: 2, estres: 3, fatiga: 2, agujetas: 3, horas: 8.5 }).semaforo, 'verde');
+  assert.equal(P.semaforoDisposicion({ sueno: 6, estres: 3, fatiga: 2, agujetas: 3 }).semaforo, 'amarillo');
+  assert.equal(P.semaforoDisposicion({ sueno: 2, estres: 2, fatiga: 2, agujetas: 2, horas: 6 }).semaforo, 'amarillo');
+  assert.equal(P.semaforoDisposicion({ sueno: 2, estres: 2, fatiga: 2, agujetas: 2, dolor: true, dolorInt: 5 }).semaforo, 'rojo');
+  assert.equal(P.semaforoDisposicion({ sueno: 2, estres: 2, fatiga: 2, agujetas: 2, enfermo: true }).semaforo, 'rojo');
+});
 console.log(`\n${n} pruebas correctas`);

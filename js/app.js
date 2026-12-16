@@ -120,11 +120,14 @@ function sesionDe(fecha) {
   if (S && enDescarga(fecha)) {
     for (const it of items) if (EJ[it.e].tipo !== 'info' && it.s > 1) { it.s = Math.ceil(it.s / 2); it.descarga = true; }
     notas.push('Semana de descarga: la mitad de series, sin subir repeticiones ni peso, terminando con 3 o más en reserva.');
+  } else if (S && S.logs[fecha] && S.logs[fecha].disp && S.logs[fecha].disp.semaforo === 'amarillo') {
+    for (const it of items) if (EJ[it.e].tipo !== 'info' && it.s > 1) { it.s -= 1; it.ligera = true; }
+    notas.push('Día ligero (disposición en amarillo): una serie menos por ejercicio, misma carga y variante, 2-3 en reserva y sin progresar.');
   }
   return { key, n: base.n, corto: base.corto, circuito: !!base.circuito, items, fase, notas };
 }
 
-function enDescarga(fecha) { return (S.descargas || []).some(d => fecha >= d.desde && fecha <= d.hasta); }
+function enDescarga(fecha) { return (S.descargas || []).concat(S.sinDescargaPlan ? [] : (PLAN.descargas || [])).some(d => fecha >= d.desde && fecha <= d.hasta); }
 const contable = it => EJ[it.e].tipo !== 'info';
 function logItem(fecha, id) {
   const l = S.logs[fecha] = S.logs[fecha] || { items: {}, nota: '' };
@@ -422,6 +425,7 @@ function vistaHoy(fecha) {
     <button class="ico" data-ir="#/hoy/${addDays(fecha, 1)}" aria-label="Día siguiente">›</button></header>`;
   if (!esHoy) h += `<button class="chip" data-ir="#/hoy">Volver a hoy</button>`;
   if (fecha >= PLAN.inicio) h += chipRacha();
+  if (fecha >= PLAN.inicio && fecha <= hoyStr()) h += tarjetaDisposicion(fecha);
   if (!ses) return h + `<div class="tarjeta"><p>El plan empieza el lunes 14 de diciembre de 2026.</p></div>`;
   const pct = pctDia(fecha) ?? 0;
   const f = ses.fase;
@@ -487,6 +491,108 @@ function tarjetaTests(fecha) {
       return `<label>${esc(p.n)} (${p.u})<input name="${k}" type="number" inputmode="numeric" min="0" value="${r ? r.v : ''}" placeholder="meta ${p.metaTxt || p.meta}"></label>`; }).join('')}
     <button class="btn">Guardar test</button></form></section>`;
 }
+// ---------- Disposición antes de la sesión (índice de Hooper) ----------
+function sumasDispPrevias(fecha) {
+  return Object.keys(S.logs).filter(f => f < fecha && f >= addDays(fecha, -14) && S.logs[f].disp).map(f => S.logs[f].disp.suma);
+}
+function tarjetaDisposicion(fecha) {
+  const ses = sesionDe(fecha); if (!ses || ses.key === 'DE') return '';
+  const d = S.logs[fecha] && S.logs[fecha].disp;
+  if (d && !(render.editarDisp === fecha)) {
+    const ic = { verde: '🟢', amarillo: '🟡', rojo: '🔴' }[d.semaforo];
+    return `<div class="disp disp-${d.semaforo}"><div><b>${ic} Disposición: ${d.semaforo}</b> <small>(Hooper ${d.suma}/28${d.horas ? ` · ${d.horas} h de sueño` : ''})</small><p>${esc(d.motivo)}</p></div><button class="chip" data-accion="disp-editar" data-f="${fecha}">Editar</button></div>`;
+  }
+  const v = (k, def) => d && d[k] != null ? d[k] : def;
+  const escala = (k, t) => `<label class="esc">${t}<div class="esc-op">${[1, 2, 3, 4, 5, 6, 7].map(n => `<input type="radio" name="${k}" value="${n}" id="${k}${n}" ${Number(v(k, 0)) === n ? 'checked' : ''} required><label for="${k}${n}">${n}</label>`).join('')}</div></label>`;
+  return `<section class="tarjeta dispf"><h3>¿Cómo llegas hoy? (30 s)</h3><p class="ayuda">1 = muy bien … 7 = muy mal. Decide si hoy es sesión normal, ligera o de descanso.</p>
+    <form data-form="disp" data-f="${fecha}">${escala('sueno', 'Calidad del sueño')}${escala('estres', 'Estrés')}${escala('fatiga', 'Fatiga general')}${escala('agujetas', 'Agujetas')}
+    <label>Horas dormidas<input name="horas" type="number" inputmode="decimal" step="0.5" min="0" max="14" value="${v('horas', '')}" placeholder="8.5"></label>
+    <label class="ajuste"><input type="checkbox" name="dolor" ${v('dolor', false) ? 'checked' : ''}> Dolor en una articulación o hueso (no agujetas)</label>
+    <div class="form-fila"><input name="dolorZona" type="text" placeholder="Zona (si hay dolor)" value="${esc(v('dolorZona', ''))}"><input name="dolorInt" type="number" min="0" max="10" placeholder="Intensidad 0-10" value="${v('dolorInt', '')}"></div>
+    <label class="ajuste"><input type="checkbox" name="enfermo" ${v('enfermo', false) ? 'checked' : ''}> Fiebre, mareo, dolor en el pecho o me noto enfermo</label>
+    <button class="btn ancho">Guardar</button></form></section>`;
+}
+
+// ---------- Revisión post-sesión e informe para el entrenador ----------
+function registrosPrevios(e, antesDe, n = 2) {
+  const out = [];
+  for (const f of Object.keys(S.logs).filter(x => x < antesDe).sort().reverse()) {
+    const ses = sesionDe(f); if (!ses) continue;
+    for (const it of ses.items) if (it.e === e) {
+      const li = peekItem(f, it.id);
+      if (li && li.sets && li.sets.some(v => v != null)) { out.push({ f, sets: li.sets.slice(0, it.s), kg: li.kg || null }); break; }
+    }
+    if (out.length >= n) break;
+  }
+  return out;
+}
+function datosRevision(f) {
+  const ses = sesionDe(f), recs = recordsDe(f), dia = S.logs[f] || {};
+  const items = [];
+  for (const it of ses.items) {
+    const ex = EJ[it.e]; if (!it.r || ['info', 'intervalos', 'cardio'].includes(ex.tipo)) continue;
+    const li = peekItem(f, it.id) || {};
+    const [p1, p2] = registrosPrevios(it.e, f, 2);
+    const r = recs.find(x => x.e === it.e);
+    items.push({ e: it.e, id: it.id, n: ex.n, s: it.s, r: it.r, sets: li.sets || [], rir: li.rir || [], kg: li.kg || null, tiempo: ex.tipo === 'tiempo', peso: !!ex.peso, st: li.st,
+      prev: p1 || null, prev2: p2 || null, record: r ? (r.tipo === 'volumen' ? `${num(r.valor)} kg·reps` : `${r.valor}${r.tipo === 'tiempo' ? ' s' : ' reps'}`) : null, nota: li.nota || '' });
+  }
+  return { ses, items, rev: revisarSesion(items, { pct: pctDia(f), disp: dia.disp }) };
+}
+function seccionRevision(f) {
+  const { rev } = datosRevision(f);
+  const lista = (t, arr, cls) => arr.length ? `<h4>${t}</h4><ul class="${cls}">${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  return `<section class="tarjeta revision"><h3>🧠 Revisión de la sesión</h3>
+    <div class="foco"><small>Foco para la próxima sesión</small><b>${esc(rev.foco)}</b></div>
+    ${lista('💪 Puntos fuertes', rev.fuertes, 'fuertes')}${lista('🎯 Necesidades', rev.necesidades, 'necesidades')}${lista('⚠️ A revisar', rev.alertas, 'alertas')}
+    <h4>Decisión por ejercicio</h4><ul class="decisiones">${rev.ejercicios.map(a => `<li><b>${esc(a.n)}</b> · <span class="dec dec-${a.decision.split(' ')[0]}">${esc(a.decision)}</span><br><small>${esc(a.motivo)}</small></li>`).join('')}</ul>
+    <p class="ayuda">Reglas de la guía de revisión: una sesión suelta no cambia el plan salvo por dolor; los cambios de estructura se deciden con la tendencia de 2-3 sesiones y el check-in del domingo.</p></section>`;
+}
+function semanaNum(f) { return Math.floor(diasEntre(PLAN.inicio, f) / 7) + 1; }
+function informeSesion(f) {
+  const { ses, items, rev } = datosRevision(f), dia = S.logs[f] || {}, d = dia.disp;
+  const min = dia.inicio ? Math.max(1, Math.round(((dia.fin || Date.now()) - dia.inicio) / 60000)) : null;
+  const L = [`# Sesión ${f} · ${ses.n} · semana ${semanaNum(f)}${ses.fase ? ' · fase ' + ses.fase.n : ''}`];
+  L.push(`Disposición: ${d ? `${d.semaforo} (Hooper ${d.suma}/28: sueño ${d.sueno}, estrés ${d.estres}, fatiga ${d.fatiga}, agujetas ${d.agujetas}${d.horas ? `; ${d.horas} h` : ''})${d.dolor ? ` · DOLOR ${d.dolorZona || ''} ${d.dolorInt ?? ''}/10` : ''}${d.enfermo ? ' · ENFERMO' : ''}` : 'sin registrar'}`);
+  L.push(`Completado: ${pctDia(f) ?? 0} % · Duración: ${min != null ? min + ' min' : '—'} · sRPE: ${dia.srpe ?? '—'}${dia.srpe != null && min ? ` (carga ${dia.srpe * min})` : ''}`);
+  L.push('', '## Ejercicios (series · reserva · kg · anterior)');
+  for (const x of items) {
+    const vals = x.sets.slice(0, x.s).map(v => v ?? '–').join('/');
+    const rir = x.rir.slice(0, x.s).map(RIR_TXT).join('/');
+    L.push(`- ${x.n} [${x.s}×${x.r[0]}-${x.r[1]}${x.tiempo ? ' s' : ''}]: ${vals || 'sin datos'}${x.st === 'no' ? ' (NO HECHO)' : ''} · RIR ${rir || '–'}${x.kg ? ` · ${x.kg} kg` : ''} · antes: ${x.prev ? x.prev.sets.map(v => v ?? '–').join('/') + (x.prev.kg ? ` @${x.prev.kg} kg` : '') + ` (${x.prev.f})` : '—'}${x.nota ? ` · nota: ${x.nota}` : ''}`);
+  }
+  L.push('', '## Revisión automática', `Foco: ${rev.foco}`);
+  if (rev.fuertes.length) L.push('Puntos fuertes:', ...rev.fuertes.map(x => '- ' + x));
+  if (rev.necesidades.length) L.push('Necesidades:', ...rev.necesidades.map(x => '- ' + x));
+  if (rev.alertas.length) L.push('A revisar:', ...rev.alertas.map(x => '- ' + x));
+  L.push('Decisiones:', ...rev.ejercicios.map(a => `- ${a.n}: ${a.decision} — ${a.motivo}`));
+  if (dia.nota) L.push('', `Notas del día: ${dia.nota}`);
+  return L.join('\n');
+}
+function informeSemana(domingo) {
+  const lunes = semanaDe(domingo), L = [`# Check-in semanal · semana ${semanaNum(lunes)} (${lunes} → ${domingo})`];
+  let hechas = 0; const disp = [];
+  for (let i = 0; i < 6; i++) { const f = addDays(lunes, i); if ((pctDia(f) || 0) >= 80) hechas++; if (S.logs[f] && S.logs[f].disp) disp.push(S.logs[f].disp); }
+  const horas = disp.filter(d => d.horas).map(d => Number(d.horas));
+  L.push(`Adherencia: ${hechas}/6 sesiones (≥80 %) · Racha: ${infoRacha(domingo).actual} semanas`);
+  L.push(`Disposición media: ${disp.length ? num(disp.reduce((a, d) => a + d.suma, 0) / disp.length) : '—'}/28 · amarillo/rojo: ${disp.filter(d => d.semaforo === 'amarillo').length}/${disp.filter(d => d.semaforo === 'rojo').length} · sueño medio: ${horas.length ? num(horas.reduce((a, v) => a + v, 0) / horas.length) + ' h' : '—'}`);
+  const pesos = mediaMovil(S.medidas.filter(m => m.peso != null).map(m => ({ x: m.d, y: m.peso })), 7).filter(p => p.x <= domingo);
+  const cint = S.medidas.filter(m => m.cintura != null && m.d <= domingo).sort((a, b) => a.d < b.d ? -1 : 1);
+  L.push(`Peso (media 7 días): ${pesos.length ? num(pesos[pesos.length - 1].y) + ' kg' : '—'} · Cintura: ${cint.length ? num(cint[cint.length - 1].cintura) + ' cm' : '—'}`);
+  const tests = S.pruebas.filter(r => r.d >= lunes && r.d <= domingo);
+  if (tests.length) L.push(`Tests: ${tests.map(r => `${r.k} ${r.v}`).join(' · ')}`);
+  const recs = calcularRecords(entradas()).lista.filter(r => r.f >= lunes && r.f <= domingo);
+  L.push(`Récords: ${recs.length ? recs.map(r => `${EJ[r.e].n} ${r.valor}`).join(', ') : 'ninguno'}`);
+  const desc = sugerirDescarga();
+  L.push(`Regla de descarga: ${desc.si ? 'SE DISPARA' + (desc.bajan.length ? ' (bajan: ' + desc.bajan.map(e => EJ[e].n).join(', ') + ')' : '') : 'no'}`);
+  for (let i = 0; i < 6; i++) { const f = addDays(lunes, i); if (S.logs[f] && Object.keys(S.logs[f].items || {}).length) L.push('', informeSesion(f).replace(/^# /, '### ')); }
+  return L.join('\n');
+}
+async function compartirTexto(txt, titulo) {
+  if (navigator.share) { try { await navigator.share({ title: titulo, text: txt }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(txt); toast('📋 Informe copiado: pégalo en el chat'); } catch (e) { prompt('Copia el informe:', txt); }
+}
+
 function resumenSemanal(domingo) {
   const lunes = semanaDe(domingo);
   let hechas = 0, plan = 0, reps = 0;
@@ -499,7 +605,8 @@ function resumenSemanal(domingo) {
   return `<section class="tarjeta azul semana"><h3>Resumen de la semana</h3><div class="kpis">
     <div><b>${hechas}/${plan}</b><small>sesiones</small></div><div><b>${reps}</b><small>repeticiones</small></div><div><b>${recs.length}</b><small>récords</small></div>
     <div><b>${pesos.length ? num(pesos[pesos.length - 1].y) : '—'}</b><small>peso medio</small></div></div>
-    ${recs.length ? `<p>🏆 ${recs.slice(0, 4).map(r => esc(EJ[r.e].n)).join(', ')}</p>` : ''}</section>`;
+    ${recs.length ? `<p>🏆 ${recs.slice(0, 4).map(r => esc(EJ[r.e].n)).join(', ')}</p>` : ''}
+    <button class="btn sec ancho" data-accion="informe-semana" data-f="${domingo}">📨 Enviar check-in semanal al entrenador</button></section>`;
 }
 
 // ---------- Vista: Ejercicio ----------
@@ -530,7 +637,7 @@ function escalonDe(e) {
 function sugerenciaDe(fecha, it) {
   const ex = EJ[it.e];
   if (!it.r || ['info', 'intervalos', 'cardio'].includes(ex.tipo)) return null;
-  return sugerir(it, ex, ultimoRegistro(it.e, fecha), escalonDe(it.e), !!it.descarga);
+  return sugerir(it, ex, ultimoRegistro(it.e, fecha), escalonDe(it.e), !!(it.descarga || it.ligera));
 }
 
 function vistaEjercicio(fecha, id) {
@@ -932,8 +1039,14 @@ function vistaResumen(f) {
     <div class="kpis"><div><b>${d.min != null ? d.min + ' min' : '—'}</b><small>duración</small></div><div><b>${d.series}</b><small>series</small></div>
     <div><b>${d.reps}</b><small>repeticiones</small></div><div><b>nº ${d.n}</b><small>sesión</small></div></div></section>`;
   h += `<section class="tarjeta"><h3>🏆 Récords de hoy</h3>${d.recs.length ? `<ul>${d.recs.map(r => `<li>${esc(EJ[r.e].n)}: <b>${r.tipo === 'volumen' ? `${num(r.valor)} kg·reps` : r.valor + (r.tipo === 'tiempo' ? ' s' : ' reps')}</b> (antes ${num(r.antes)})</li>`).join('')}</ul>` : '<p class="ayuda">Hoy no hubo récords. La constancia también cuenta.</p>'}</section>`;
+  const dia = S.logs[f] || {};
+  h += `<section class="tarjeta"><h3>¿Qué tan dura fue la sesión?</h3><p class="ayuda">0 = nada · 5 = dura · 10 = máximo posible (sRPE). Sirve para vigilar la carga semana a semana.</p>
+    <div class="srpe">${[...Array(11).keys()].map(n => `<button class="chip ${dia.srpe === n ? 'act' : ''}" data-accion="srpe" data-f="${f}" data-v="${n}">${n}</button>`).join('')}</div></section>`;
+  h += seccionRevision(f);
+  h += `<button class="btn ancho" data-accion="informe" data-f="${f}">📨 Enviar informe al entrenador</button>
+    <p class="ayuda">Comparte el informe y pégalo en el chat con Claude: lo revisa con la guía, ajusta tu plan y anota el cambio.</p>`;
   h += chipRacha();
-  h += `<div class="fila-btn"><button class="btn" data-accion="compartir" data-f="${f}">📤 Compartir</button><button class="btn sec" data-ir="#/hoy/${f}">Volver</button></div>`;
+  h += `<div class="fila-btn"><button class="btn" data-accion="compartir" data-f="${f}">📤 Compartir imagen</button><button class="btn sec" data-ir="#/hoy/${f}">Volver</button></div>`;
   return h;
 }
 async function compartirResumen(f) {
@@ -1023,6 +1136,10 @@ document.addEventListener('click', ev => {
     if (!dia.inicio) dia.inicio = Date.now();
     dia.fin = Date.now(); guardar(); pararTimer(); ir(`#/fin/${f}`);
   } else if (a === 'compartir') { compartirResumen(f);
+  } else if (a === 'srpe') { const dia = S.logs[f] = S.logs[f] || { items: {}, nota: '' }; dia.srpe = Number(t.dataset.v); guardar(); render();
+  } else if (a === 'informe') { compartirTexto(informeSesion(f), `Sesión ${f}`);
+  } else if (a === 'informe-semana') { compartirTexto(informeSemana(f), `Check-in ${f}`);
+  } else if (a === 'disp-editar') { render.editarDisp = f; render();
   } else if (a === 'cal-add') { const li = logItem(f, id); (li.cal = li.cal || []).push(null); guardar(); render();
   } else if (a === 'cal-quitar') { const li = logItem(f, id); li.cal.splice(Number(t.dataset.k), 1); guardar(); render();
   } else if (a === 'sust-quitar') { delete S.logs[f].sust[id]; guardar(); render(); toast('De vuelta al ejercicio del plan');
@@ -1128,7 +1245,14 @@ function guardarCampo(t) {
 document.addEventListener('submit', ev => {
   const fm = ev.target; ev.preventDefault();
   const d = Object.fromEntries(new FormData(fm));
-  if (fm.dataset.form === 'tests') {
+  if (fm.dataset.form === 'disp') {
+    const f = fm.dataset.f, dd = { sueno: Number(d.sueno), estres: Number(d.estres), fatiga: Number(d.fatiga), agujetas: Number(d.agujetas),
+      horas: d.horas === '' ? null : Number(d.horas), dolor: !!d.dolor, dolorZona: d.dolorZona || '', dolorInt: d.dolorInt === '' ? null : Number(d.dolorInt), enfermo: !!d.enfermo };
+    const sem = semaforoDisposicion(dd, sumasDispPrevias(f));
+    const dia = S.logs[f] = S.logs[f] || { items: {}, nota: '' };
+    dia.disp = { ...dd, ...sem }; render.editarDisp = null;
+    toast({ verde: '🟢 Plan normal', amarillo: '🟡 Día ligero: una serie menos por ejercicio', rojo: '🔴 Hoy no entrenes fuerte' }[sem.semaforo]);
+  } else if (fm.dataset.form === 'tests') {
     const f = fm.dataset.f; let n = 0;
     for (const k of ['flexiones', 'dominadas', 'plancha']) {
       if (d[k] === '' || d[k] == null) continue;
