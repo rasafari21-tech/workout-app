@@ -111,6 +111,12 @@ function sesionDe(fecha) {
   // ids únicos
   const vistos = {};
   for (const it of items) { vistos[it.e] = (vistos[it.e] || 0) + 1; it.id = vistos[it.e] > 1 ? `${it.e}_${vistos[it.e]}` : it.e; }
+  // Ajustes automáticos del plan (por la revisión de sesiones anteriores)
+  for (const it of items) {
+    it.planE = it.e;
+    const r = S && S.reemplazos && S.reemplazos[it.e];
+    if (r && fecha >= r.desde && EJ[r.e] && (fecha >= PLAN.barra || !EJ[r.e].barra)) { it.e = r.e; it.nota = `Ajustado el ${fechaCorta(r.desde)} por tu progreso (en el plan: ${EJ[it.planE].n}).`; }
+  }
   const sust = (S && S.logs[fecha] && S.logs[fecha].sust) || {};
   for (const it of items) if (sust[it.id] && EJ[sust[it.id]]) {
     it.orig = it.e; it.e = sust[it.id];
@@ -500,7 +506,7 @@ function tarjetaDisposicion(fecha) {
   const d = S.logs[fecha] && S.logs[fecha].disp;
   if (d && !(render.editarDisp === fecha)) {
     const ic = { verde: '🟢', amarillo: '🟡', rojo: '🔴' }[d.semaforo];
-    return `<div class="disp disp-${d.semaforo}"><div><b>${ic} Disposición: ${d.semaforo}</b> <small>(Hooper ${d.suma}/28${d.horas ? ` · ${d.horas} h de sueño` : ''})</small><p>${esc(d.motivo)}</p></div><button class="chip" data-accion="disp-editar" data-f="${fecha}">Editar</button></div>`;
+    return `<div class="disp disp-${d.semaforo}"><div><b>${ic} Disposición: ${d.semaforo}</b> <small>(Hooper ${d.suma}/28${d.horas ? ` · ${d.horas} h de sueño` : ''})</small><p>${esc(d.motivo)}</p>${d.sensacion ? `<p>«${esc(d.sensacion)}»</p>` : ''}</div><button class="chip" data-accion="disp-editar" data-f="${fecha}">Editar</button></div>`;
   }
   const v = (k, def) => d && d[k] != null ? d[k] : def;
   const escala = (k, t) => `<label class="esc">${t}<div class="esc-op">${[1, 2, 3, 4, 5, 6, 7].map(n => `<input type="radio" name="${k}" value="${n}" id="${k}${n}" ${Number(v(k, 0)) === n ? 'checked' : ''} required><label for="${k}${n}">${n}</label>`).join('')}</div></label>`;
@@ -510,6 +516,7 @@ function tarjetaDisposicion(fecha) {
     <label class="ajuste"><input type="checkbox" name="dolor" ${v('dolor', false) ? 'checked' : ''}> Dolor en una articulación o hueso (no agujetas)</label>
     <div class="form-fila"><input name="dolorZona" type="text" placeholder="Zona (si hay dolor)" value="${esc(v('dolorZona', ''))}"><input name="dolorInt" type="number" min="0" max="10" placeholder="Intensidad 0-10" value="${v('dolorInt', '')}"></div>
     <label class="ajuste"><input type="checkbox" name="enfermo" ${v('enfermo', false) ? 'checked' : ''}> Fiebre, mareo, dolor en el pecho o me noto enfermo</label>
+    <label>¿Cómo te sientes hoy? (con tus palabras)<textarea name="sensacion" rows="2" placeholder="Ej.: dormí bien pero me molesta un poco el codo">${esc(v('sensacion', ''))}</textarea></label>
     <button class="btn ancho">Guardar</button></form></section>`;
 }
 
@@ -537,7 +544,12 @@ function datosRevision(f) {
     items.push({ e: it.e, id: it.id, n: ex.n, s: it.s, r: it.r, sets: li.sets || [], rir: li.rir || [], kg: li.kg || null, tiempo: ex.tipo === 'tiempo', peso: !!ex.peso, st: li.st,
       prev: p1 || null, prev2: p2 || null, record: r ? (r.tipo === 'volumen' ? `${num(r.valor)} kg·reps` : `${r.valor}${r.tipo === 'tiempo' ? ' s' : ' reps'}`) : null, nota: li.nota || '' });
   }
-  return { ses, items, rev: revisarSesion(items, { pct: pctDia(f), disp: dia.disp }) };
+  const textos = [
+    { origen: 'cómo llegaba', txt: dia.disp && dia.disp.sensacion },
+    { origen: 'notas del día', txt: dia.nota },
+    { origen: 'cómo terminé', txt: dia.sensacionFin }
+  ];
+  return { ses, items, rev: revisarSesion(items, { pct: pctDia(f), disp: dia.disp, textos }) };
 }
 function seccionRevision(f) {
   const { rev } = datosRevision(f);
@@ -547,6 +559,49 @@ function seccionRevision(f) {
     ${lista('💪 Puntos fuertes', rev.fuertes, 'fuertes')}${lista('🎯 Necesidades', rev.necesidades, 'necesidades')}${lista('⚠️ A revisar', rev.alertas, 'alertas')}
     <h4>Decisión por ejercicio</h4><ul class="decisiones">${rev.ejercicios.map(a => `<li><b>${esc(a.n)}</b> · <span class="dec dec-${a.decision.split(' ')[0]}">${esc(a.decision)}</span><br><small>${esc(a.motivo)}</small></li>`).join('')}</ul>
     <p class="ayuda">Reglas de la guía de revisión: una sesión suelta no cambia el plan salvo por dolor; los cambios de estructura se deciden con la tendencia de 2-3 sesiones y el check-in del domingo.</p></section>`;
+}
+function aplicarAjustes(f) {
+  const dia = S.logs[f]; if (!dia || dia.ajustado) return [];
+  const { ses, rev } = datosRevision(f), hechos = [];
+  S.reemplazos = S.reemplazos || {}; S.cambios = S.cambios || [];
+  for (const a of rev.ejercicios) {
+    const it = ses.items.find(i => i.id === a.id); if (!it || it.descarga || it.ligera || a.dolor) continue;
+    const esc = escalonDe(it.e); let nuevo = null;
+    if (a.decision === 'progresar (variante)' && esc.sig) nuevo = esc.sig.e;
+    else if (a.decision === 'regresar' && !EJ[it.e].peso && esc.ant) nuevo = esc.ant.e;
+    if (!nuevo || nuevo === it.e || (EJ[nuevo].barra && addDays(f, 1) < PLAN.barra)) continue;
+    if (ses.items.some(i => i.e === nuevo)) continue; // ya está en la sesión: se progresa con repeticiones o pausa
+    const desde = addDays(f, 1);
+    S.reemplazos[it.planE] = { e: nuevo, desde };
+    const c = { fecha: f, clave: it.planE, antes: it.e, despues: nuevo, desde, motivo: a.motivo, revisar: addDays(f, 14) };
+    S.cambios.push(c); hechos.push(c);
+  }
+  dia.ajustado = true;
+  return hechos;
+}
+function finalizarSesion(f, irAResumen = true) {
+  const dia = S.logs[f] = S.logs[f] || { items: {}, nota: '' };
+  if (!dia.inicio) dia.inicio = Date.now();
+  if (!dia.fin) dia.fin = Date.now();
+  const aj = aplicarAjustes(f);
+  guardar(); pararTimer();
+  if (aj.length) setTimeout(() => toast(`🔧 Plan reajustado: ${aj.map(c => EJ[c.despues].n).join(', ')}`), 400);
+  if (irAResumen) ir(`#/fin/${f}`);
+}
+function deshacerCambio(i) {
+  const c = S.cambios[i]; if (!c || c.deshecho) return;
+  c.deshecho = true;
+  const r = S.reemplazos[c.clave];
+  if (r && r.e === c.despues) {
+    const previo = S.cambios.filter(x => x.clave === c.clave && !x.deshecho && x !== c).pop();
+    if (previo) S.reemplazos[c.clave] = { e: previo.despues, desde: previo.desde }; else delete S.reemplazos[c.clave];
+  }
+}
+function seccionCambios() {
+  const lista = (S.cambios || []).map((c, i) => ({ c, i })).reverse();
+  return `<section class="tarjeta"><h3>🔧 Registro de cambios del plan (${lista.filter(o => !o.c.deshecho).length})</h3>
+    ${lista.length ? `<ul class="hist">${lista.slice(0, 20).map(({ c, i }) => `<li><span class="${c.deshecho ? 'tachado' : ''}">${esc(fechaCorta(c.fecha))} · ${esc(EJ[c.antes].n)} → <b>${esc(EJ[c.despues].n)}</b><br><small>${esc(c.motivo)} Revisar: ${esc(fechaCorta(c.revisar))}.</small></span>${c.deshecho ? '<small>deshecho</small>' : `<button class="chip" data-accion="deshacer-cambio" data-i="${i}">Deshacer</button>`}</li>`).join('')}</ul>` :
+    '<p class="ayuda">Aún no hay cambios. Al terminar cada sesión, la revisión decide si toca subir o bajar de variante y lo aplica aquí.</p>'}</section>`;
 }
 function semanaNum(f) { return Math.floor(diasEntre(PLAN.inicio, f) / 7) + 1; }
 function informeSesion(f) {
@@ -566,7 +621,11 @@ function informeSesion(f) {
   if (rev.necesidades.length) L.push('Necesidades:', ...rev.necesidades.map(x => '- ' + x));
   if (rev.alertas.length) L.push('A revisar:', ...rev.alertas.map(x => '- ' + x));
   L.push('Decisiones:', ...rev.ejercicios.map(a => `- ${a.n}: ${a.decision} — ${a.motivo}`));
-  if (dia.nota) L.push('', `Notas del día: ${dia.nota}`);
+  if (d && d.sensacion) L.push('', `Cómo llegaba: ${d.sensacion}`);
+  if (dia.sensacionFin) L.push(`Cómo terminé: ${dia.sensacionFin}`);
+  if (dia.nota) L.push(`Notas del día: ${dia.nota}`);
+  const aj = (S.cambios || []).filter(c => c.fecha === f);
+  if (aj.length) L.push('', 'Ajustes automáticos aplicados al plan:', ...aj.map(c => `- ${EJ[c.antes].n} → ${EJ[c.despues].n} (desde ${c.desde}): ${c.motivo}`));
   return L.join('\n');
 }
 function informeSemana(domingo) {
@@ -852,6 +911,8 @@ function vistaProgreso(sel) {
     <p class="ayuda">Series por grupo muscular (los músculos secundarios cuentan la mitad).</p>` : '<p class="ayuda">Aún sin series esta semana.</p>'}</section>`;
   h += `<button class="btn sec ancho" data-ir="#/final">🏁 Resumen del plan (antes y después)</button>`;
 
+  h += seccionCambios();
+
   // Récords
   const recs = calcularRecords(entradas()).lista.slice().reverse();
   h += `<section class="tarjeta"><h3>🏆 Récords (${recs.length})</h3>${recs.length ? `<ul class="hist">${recs.slice(0, 15).map(r => `<li><span>${esc(fechaCorta(r.f))} · ${esc(EJ[r.e].n)}</span><b>${r.tipo === 'volumen' ? `${num(r.valor)} kg·reps` : r.valor + (r.tipo === 'tiempo' ? ' s' : '')}</b></li>`).join('')}</ul>` : '<p class="ayuda">Aparecerán cuando superes una marca anterior.</p>'}</section>`;
@@ -1042,7 +1103,11 @@ function vistaResumen(f) {
   const dia = S.logs[f] || {};
   h += `<section class="tarjeta"><h3>¿Qué tan dura fue la sesión?</h3><p class="ayuda">0 = nada · 5 = dura · 10 = máximo posible (sRPE). Sirve para vigilar la carga semana a semana.</p>
     <div class="srpe">${[...Array(11).keys()].map(n => `<button class="chip ${dia.srpe === n ? 'act' : ''}" data-accion="srpe" data-f="${f}" data-v="${n}">${n}</button>`).join('')}</div></section>`;
+  h += `<section class="tarjeta"><h3>¿Cómo terminaste?</h3><textarea data-campo="sensacion-fin" data-f="${f}" rows="2" placeholder="Ej.: muy bien, aunque la última serie de dominadas costó mucho">${esc(dia.sensacionFin || '')}</textarea>
+    <p class="ayuda">Lo que escribas aquí, en «¿Cómo llegas hoy?» y en las notas entra en la revisión.</p></section>`;
   h += seccionRevision(f);
+  const aj = (S.cambios || []).filter(c => c.fecha === f && !c.deshecho);
+  if (aj.length) h += `<section class="tarjeta ajustes"><h3>🔧 Plan reajustado</h3><ul>${aj.map(c => `<li><b>${esc(EJ[c.antes].n)} → ${esc(EJ[c.despues].n)}</b> desde el ${esc(fechaCorta(c.desde))}<br><small>${esc(c.motivo)}</small></li>`).join('')}</ul></section>`;
   h += `<button class="btn ancho" data-accion="informe" data-f="${f}">📨 Enviar informe al entrenador</button>
     <p class="ayuda">Comparte el informe y pégalo en el chat con Claude: lo revisa con la guía, ajusta tu plan y anota el cambio.</p>`;
   h += chipRacha();
@@ -1088,8 +1153,9 @@ document.addEventListener('click', ev => {
     li.st = li.st === t.dataset.st ? null : t.dataset.st;
     if (li.st === 'hecho' && it.s) li.done = Math.max(li.done || 0, it.s);
     if (li.st === 'no') li.done = 0;
-    guardar(); render();
-    if (pctDia(f) === 100) toast('🎉 ¡Sesión completada al 100 %!');
+    guardar();
+    if (pctDia(f) === 100 && !(S.logs[f] && S.logs[f].fin)) { toast('🎉 ¡Sesión completada al 100 %!'); finalizarSesion(f); return; }
+    render();
   } else if (a === 'serie') {
     audioOn();
     const li = logItem(f, id), ses = sesionDe(f), it = ses.items.find(x => x.id === id), k = Number(t.dataset.k);
@@ -1111,7 +1177,9 @@ document.addEventListener('click', ev => {
       if (sig && !ses.circuito) { toast(`✅ Hecho. Siguiente: ${EJ[sig.e].n}`); setTimeout(() => { if (location.hash.includes(`/${id}`)) ir(`#/ej/${f}/${sig.id}`); }, 1600); }
       else toast('✅ Ejercicio completado');
     } else if (it.d) iniciarTimer(it.d, `Descanso · ${EJ[it.e].n}`);
-    guardar(); render();
+    guardar();
+    if (pctDia(f) === 100 && !S.logs[f].fin) { setTimeout(() => finalizarSesion(f), 1200); return render(); }
+    render();
   } else if (a === 'paso-rep') {
     const inp = document.querySelector(`input[data-campo=set][data-k="${t.dataset.k}"]`);
     inp.value = Math.max(0, (Number(inp.value) || 0) + Number(t.dataset.d)); inp.classList.remove('sug-val');
@@ -1131,10 +1199,8 @@ document.addEventListener('click', ev => {
     for (let k = li.done || 0; k < it.s; k++) li.sets[k] = sug.reps[k];
     if (sug.kg != null) li.kg = sug.kg;
     guardar(); render(); toast('Valores de la sugerencia aplicados');
-  } else if (a === 'terminar') {
-    const dia = S.logs[f] = S.logs[f] || { items: {}, nota: '' };
-    if (!dia.inicio) dia.inicio = Date.now();
-    dia.fin = Date.now(); guardar(); pararTimer(); ir(`#/fin/${f}`);
+  } else if (a === 'terminar') { finalizarSesion(f);
+  } else if (a === 'deshacer-cambio') { if (confirm('¿Deshacer este ajuste del plan?')) { deshacerCambio(Number(t.dataset.i)); guardar(); render(); }
   } else if (a === 'compartir') { compartirResumen(f);
   } else if (a === 'srpe') { const dia = S.logs[f] = S.logs[f] || { items: {}, nota: '' }; dia.srpe = Number(t.dataset.v); guardar(); render();
   } else if (a === 'informe') { compartirTexto(informeSesion(f), `Sesión ${f}`);
@@ -1224,15 +1290,17 @@ document.addEventListener('change', ev => {
     guardar(); render(); return;
   }
   guardarCampo(t);
+  if (t.dataset.campo === 'sensacion-fin' && ruta[0] === 'fin') render();
 });
 document.addEventListener('input', ev => {
   const t = ev.target;
-  if (t.dataset.campo === 'nota-dia' || t.dataset.campo === 'nota-item') guardarCampo(t);
+  if (t.dataset.campo === 'nota-dia' || t.dataset.campo === 'nota-item' || t.dataset.campo === 'sensacion-fin') guardarCampo(t);
 });
 function guardarCampo(t) {
   const c = t.dataset.campo; if (!c) return;
   const f = t.dataset.f;
-  if (c === 'nota-dia') { const l = S.logs[f] = S.logs[f] || { items: {}, nota: '' }; l.nota = t.value; }
+  if (c === 'sensacion-fin') { const l = S.logs[f] = S.logs[f] || { items: {}, nota: '' }; l.sensacionFin = t.value; }
+  else if (c === 'nota-dia') { const l = S.logs[f] = S.logs[f] || { items: {}, nota: '' }; l.nota = t.value; }
   else if (c === 'nota-item') logItem(f, t.dataset.id).nota = t.value;
   else if (c === 'cal') { const li = logItem(f, t.dataset.id); li.cal[Number(t.dataset.k)] = t.value === '' ? null : Number(t.value); }
   else if (c === 'kg') logItem(f, t.dataset.id).kg = t.value === '' ? null : Number(t.value);
@@ -1247,7 +1315,7 @@ document.addEventListener('submit', ev => {
   const d = Object.fromEntries(new FormData(fm));
   if (fm.dataset.form === 'disp') {
     const f = fm.dataset.f, dd = { sueno: Number(d.sueno), estres: Number(d.estres), fatiga: Number(d.fatiga), agujetas: Number(d.agujetas),
-      horas: d.horas === '' ? null : Number(d.horas), dolor: !!d.dolor, dolorZona: d.dolorZona || '', dolorInt: d.dolorInt === '' ? null : Number(d.dolorInt), enfermo: !!d.enfermo };
+      horas: d.horas === '' ? null : Number(d.horas), sensacion: (d.sensacion || '').trim(), dolor: !!d.dolor, dolorZona: d.dolorZona || '', dolorInt: d.dolorInt === '' ? null : Number(d.dolorInt), enfermo: !!d.enfermo };
     const sem = semaforoDisposicion(dd, sumasDispPrevias(f));
     const dia = S.logs[f] = S.logs[f] || { items: {}, nota: '' };
     dia.disp = { ...dd, ...sem }; render.editarDisp = null;

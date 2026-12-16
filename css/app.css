@@ -299,3 +299,6 @@ body.con-accion #barra-timer { bottom: calc(var(--tabs) + env(safe-area-inset-bo
 .decisiones small { color: var(--texto2); }
 .dec { font-weight: 700; font-size: 13px; padding: 1px 8px; border-radius: 99px; background: var(--borde); }
 .dec-progresar { background: var(--verde); color: #fff; } .dec-regresar { background: var(--rojo); color: #fff; } .dec-cambiar { background: #eab308; color: #111; } .dec-mantener { background: #94a3b8; color: #fff; } .dec-sumar { background: var(--azul); color: #fff; }
+
+.ajustes { border-left: 4px solid var(--verde); }
+.tachado { text-decoration: line-through; opacity: .6; }

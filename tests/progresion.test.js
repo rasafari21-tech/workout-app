@@ -102,4 +102,20 @@ t('disposición: verde, amarillo y rojo', () => {
   assert.equal(P.semaforoDisposicion({ sueno: 2, estres: 2, fatiga: 2, agujetas: 2, dolor: true, dolorInt: 5 }).semaforo, 'rojo');
   assert.equal(P.semaforoDisposicion({ sueno: 2, estres: 2, fatiga: 2, agujetas: 2, enfermo: true }).semaforo, 'rojo');
 });
+t('texto libre: dolor, alarma, cansancio y ánimo', () => {
+  assert.ok(P.analizarTexto('me duele el hombro derecho').dolor);
+  assert.ok(!P.analizarTexto('sin dolor, todo bien').dolor);
+  assert.ok(P.analizarTexto('Me mareé en la tercera serie').alarma);
+  assert.ok(P.analizarTexto('dormí mal y estoy cansado').fatiga);
+  assert.ok(P.analizarTexto('hoy sin ganas').animoBajo);
+  assert.ok(P.analizarTexto('Me sentí genial, con energía').positivo);
+});
+t('revisión: nota con dolor bloquea la progresión y cambia el foco', () => {
+  const r = P.revisarSesion([{ ...base, sets: [10, 10, 10], rir: [3], nota: 'molestia en el codo' }], { textos: [{ origen: 'cómo me siento', txt: 'cansado, dormí poco' }] });
+  assert.equal(r.ejercicios[0].decision, 'mantener'); assert.ok(r.foco.startsWith('Primero el dolor')); assert.ok(r.necesidades.some(x => x.includes('cansado')));
+});
+t('disposición: texto con dolor pasa a amarillo; con mareo a rojo', () => {
+  assert.equal(P.semaforoDisposicion({ sueno: 2, estres: 2, fatiga: 2, agujetas: 2, sensacion: 'me molesta la rodilla' }).semaforo, 'amarillo');
+  assert.equal(P.semaforoDisposicion({ sueno: 2, estres: 2, fatiga: 2, agujetas: 2, sensacion: 'tengo un poco de mareo' }).semaforo, 'rojo');
+});
 console.log(`\n${n} pruebas correctas`);

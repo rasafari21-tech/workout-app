@@ -150,9 +150,24 @@ function debeDescargar(series, rirs) {
 // ---------- Revisión post-sesión (reglas de docs/guia-revision-sesiones.md) ----------
 const RIR_TXT = r => r === 0 ? '0' : r === 1 ? '1-2' : r === 3 ? '3+' : '–';
 
+/** Lee lo que escribes (cómo te sientes, notas) y detecta señales. Devuelve {dolor, alarma, fatiga, animoBajo, positivo, frases} */
+function analizarTexto(txt) {
+  const t = String(txt || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const hay = re => re.test(t);
+  const r = {
+    alarma: hay(/mare|desmay|dolor (en el|de) pecho|pecho me duele|palpitac|falta de aire|no puedo respirar|fiebre|vomit/),
+    dolor: hay(/dolor|duele|molest|pinchaz|punzad|crujid|chasquid|lesion|torc|esguince|hinchad|tendon|articulac/) && !hay(/sin dolor|no (me )?duele|nada de dolor|ningun dolor/),
+    fatiga: hay(/cansad|agotad|reventad|sin energia|fatiga|dormi (mal|poco)|sueno|desvel|muerto/),
+    animoBajo: hay(/desmotiv|sin ganas|no tengo ganas|triste|estresad|ansios|aburrid|harto/),
+    positivo: hay(/bien|genial|excelente|fuerte|con energia|motivad|facil|me senti super|increible/) && !hay(/no (me )?(senti|siento) bien|mal/)
+  };
+  r.alguna = r.alarma || r.dolor || r.fatiga || r.animoBajo || r.positivo;
+  return r;
+}
+
 /** Analiza un ejercicio de la sesión. x: {e, n, s, r:[mn,mx], sets, rir, kg, tiempo, peso, st, prev:{sets,kg}|null, prev2:{sets,kg}|null, record} */
 function analizarEjercicio(x) {
-  const out = { e: x.e, n: x.n, fuertes: [], necesidades: [], alertas: [], decision: null, motivo: '' };
+  const out = { e: x.e, id: x.id, n: x.n, fuertes: [], necesidades: [], alertas: [], decision: null, motivo: '' };
   const vals = (x.sets || []).slice(0, x.s).filter(v => v != null);
   const u = x.tiempo ? ' s' : '';
   if (!vals.length) {
@@ -194,6 +209,12 @@ function analizarEjercicio(x) {
     out.decision = 'cambiar una variable'; out.motivo = 'Sin progreso en 3 sesiones con la misma carga: cambia UNA cosa (tempo, pausa, +1 serie o microcarga) y anótalo.'; out.necesidades.push(`${x.n}: estancado 3 sesiones.`);
   } else { out.decision = 'sumar'; out.motivo = 'Dentro del rango: misma carga y variante, intenta +1 repetición en al menos una serie.'; }
   if (algunaFacil && out.decision === 'sumar') out.motivo += ' Marcaste «3+»: aprieta más, esas series casi no cuentan como duras.';
+  const tn = analizarTexto(x.nota);
+  if (tn.dolor || tn.alarma) {
+    out.decision = 'mantener'; out.dolor = true;
+    out.motivo = `Escribiste «${String(x.nota).slice(0, 60)}»: no se progresa este ejercicio. Usa una variante sin dolor o menos recorrido; si se repite en 2 sesiones, se cambia el ejercicio.`;
+    out.alertas.unshift(`${x.n}: mencionaste dolor o molestia en la nota.`);
+  }
   return out;
 }
 
@@ -204,6 +225,17 @@ function revisarSesion(items, extra = {}) {
   if (extra.pct === 100) fuertes.unshift('Sesión completa al 100 %.');
   else if (extra.pct != null && extra.pct < 80) necesidades.unshift(`Sesión al ${extra.pct} %: anota por qué para saber si fue cansancio, tiempo o dolor.`);
   if (extra.disp && extra.disp.semaforo !== 'verde') alertas.unshift(`Llegaste en ${extra.disp.semaforo} (Hooper ${extra.disp.suma}): fue un día reducido. Las decisiones de abajo son para la próxima sesión normal; si hoy rindió bajo, no cuenta como estancamiento.`);
+  const textos = (extra.textos || []).filter(x => x && x.txt);
+  const señales = { alarma: false, dolor: false, fatiga: false, animoBajo: false, positivo: false };
+  for (const { origen, txt } of textos) {
+    const a = analizarTexto(txt);
+    for (const k of Object.keys(señales)) señales[k] = señales[k] || a[k];
+    if (a.alarma) alertas.unshift(`En «${origen}» escribiste «${txt.slice(0, 80)}»: mareo, pecho, fiebre o falta de aire son señales para PARAR y consultar a un médico.`);
+    else if (a.dolor) alertas.unshift(`En «${origen}» mencionas dolor o molestia («${txt.slice(0, 80)}»). Si es articular, localizado o va a más, no es agujeta: no progreses esa zona.`);
+    if (a.fatiga) necesidades.push(`En «${origen}» dices que estás cansado o dormiste mal: prioriza dormir 8-10 h; mientras dure, se mantiene sin subir.`);
+    if (a.animoBajo) necesidades.push(`En «${origen}» se nota poco ánimo: está bien hacer la sesión mínima (calentamiento + los 2 primeros ejercicios). La constancia vale más que una sesión perfecta.`);
+    if (a.positivo && !a.dolor && !a.fatiga) fuertes.push(`Te sentiste bien («${txt.slice(0, 60)}»): buen día para apretar en las series clave.`);
+  }
   if (extra.disp && extra.disp.dolor) alertas.unshift(`Dolor ${extra.disp.dolorZona || ''} ${extra.disp.dolorInt != null ? extra.disp.dolorInt + '/10' : ''}: no progreses ese ejercicio; si se repite o pasa de 4/10, cámbialo y consúltalo.`);
   const prio = [
     ej.find(a => a.decision === 'regresar'),
@@ -213,23 +245,26 @@ function revisarSesion(items, extra = {}) {
     ej.find(a => a.decision === 'sumar')
   ].find(Boolean);
   let foco = 'Repite la sesión con la misma técnica y busca +1 repetición.';
-  if (extra.disp && extra.disp.dolor) foco = 'Primero el dolor: variante sin dolor y no progreses esa zona.';
+  if (señales.alarma) foco = 'Lo primero es tu salud: con mareo, dolor en el pecho, fiebre o falta de aire no se entrena hasta consultar.';
+  else if ((extra.disp && extra.disp.dolor) || señales.dolor || ej.some(a => a.dolor)) foco = 'Primero el dolor: variante sin dolor y no progreses esa zona. Cuéntame dónde y cuánto (0-10).';
   else if (prio) foco = prio.decision !== 'regresar' && prio.alertas.length ? prio.alertas[0] : `${prio.n}: ${prio.motivo}`;
-  return { ejercicios: ej, fuertes: fuertes.slice(0, 4), necesidades: necesidades.slice(0, 4), alertas, foco };
+  return { ejercicios: ej, fuertes: fuertes.slice(0, 5), necesidades: necesidades.slice(0, 5), alertas, foco, señales };
 }
 
 /** Semáforo de disposición (Hooper 1-7, más alto = peor). medias: sumas previas (para comparar desde la semana 3). */
-function semaforoDisposicion(d, sumasPrevias = []) {
+function semaforoDisposicion(d, sumasPrevias = []) { // d puede reasignarse
   const items = [d.sueno, d.estres, d.fatiga, d.agujetas].map(Number);
   const suma = items.reduce((a, v) => a + (v || 0), 0);
   let semaforo = 'verde', motivo = 'Plan normal.';
   const base = sumasPrevias.length >= 10 ? sumasPrevias.reduce((a, v) => a + v, 0) / sumasPrevias.length : null;
+  const tx = analizarTexto(d.sensacion);
+  if (tx.alarma) { d = { ...d, enfermo: true }; }
   if (d.enfermo || (d.dolor && Number(d.dolorInt) >= 4) || items.some(v => v === 7)) {
     semaforo = 'rojo'; motivo = d.enfermo ? 'Síntomas de enfermedad: no entrenes hoy. Vuelve con 24 h sin fiebre y de forma gradual.' : d.dolor && Number(d.dolorInt) >= 4 ? 'Dolor de 4/10 o más: no entrenes esa zona; si es articular o empeora, consúltalo.' : 'Algo está en 7/7: hoy solo caminata o movilidad.';
-  } else if (items.some(v => v >= 6) || (base != null && suma >= base + 4) || (d.horas != null && d.horas !== '' && Number(d.horas) < 7)) {
+  } else if (items.some(v => v >= 6) || (base != null && suma >= base + 4) || (d.horas != null && d.horas !== '' && Number(d.horas) < 7) || tx.dolor || (tx.fatiga && tx.animoBajo)) {
     semaforo = 'amarillo'; motivo = 'Sesión ligera: mismos ejercicios y carga, una serie menos por ejercicio, 2-3 en reserva y sin progresar.';
   }
   return { suma, semaforo, motivo };
 }
 
-if (typeof module !== 'undefined') module.exports = { sugerir, mediaMovil, calcularRecords, esRecord, rachaSemanal, debeDescargar, analizarEjercicio, revisarSesion, semaforoDisposicion };
+if (typeof module !== 'undefined') module.exports = { sugerir, mediaMovil, calcularRecords, esRecord, rachaSemanal, debeDescargar, analizarEjercicio, revisarSesion, semaforoDisposicion, analizarTexto };
