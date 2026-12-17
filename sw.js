@@ -1,5 +1,5 @@
 // Service worker: funciona sin conexión. Cambia VERSION al publicar cambios.
-const VERSION = 'workout-v15';
+const VERSION = 'workout-v16';
 const ARCHIVOS = [
   './', './index.html', './css/app.css', './js/data.js', './js/db.js', './js/progresion.js', './js/app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',

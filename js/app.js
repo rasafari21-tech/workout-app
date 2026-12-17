@@ -633,8 +633,41 @@ async function intentarEnvios(keepalive = false, forzar = null) {
   } finally { enviando = false; }
 }
 window.addEventListener('hashchange', () => intentarEnvios());
-window.addEventListener('online', () => intentarEnvios());
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') intentarEnvios(true); else intentarEnvios(); });
+// ---------- Copia automática en el repositorio privado (rama «copias») ----------
+const COPIA_KEY = 'workout-copia-gh', COPIA_RUTA = 'datos/workout-copia.json', COPIA_RAMA = 'copias';
+const copiaEstado = () => { try { return JSON.parse(localStorage.getItem(COPIA_KEY)) || {}; } catch (e) { return {}; } };
+function huella(txt) { let h = 5381; for (let i = 0; i < txt.length; i++) h = ((h << 5) + h + txt.charCodeAt(i)) | 0; return txt.length + ':' + h; }
+let subiendo = false, ultimoIntentoCopia = 0;
+async function subirCopia(urgente = false) {
+  const c = confEntrenador(); if (!c || S.ajustes.copiaAuto === false || subiendo) return;
+  if (!urgente && Date.now() - ultimoIntentoCopia < 60000) return;
+  const datos = { ...S }; delete datos.ultimaCopia; delete datos.ultimoErrorEnvio; delete datos.ultimoErrorCopia;
+  const cuerpo = JSON.stringify({ app: 'workout', version: 1, exportado: new Date().toISOString(), datos }, null, 1);
+  const h = huella(JSON.stringify(datos)), est = copiaEstado();
+  if (est.huella === h) return;
+  subiendo = true; ultimoIntentoCopia = Date.now();
+  const api = `https://api.github.com/repos/${c.repo}/contents/${COPIA_RUTA}`;
+  const cab = { Authorization: `Bearer ${c.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
+  const enviar = sha => fetch(api, { method: 'PUT', headers: cab, keepalive: urgente && cuerpo.length < 45000,
+    body: JSON.stringify({ message: `Copia automática ${fechaLarga(hoyStr())}`, branch: COPIA_RAMA, content: btoa(unescape(encodeURIComponent(cuerpo))), ...(sha ? { sha } : {}) }) });
+  try {
+    let r = await enviar(est.sha);
+    if (r.status === 409 || r.status === 422) { // sha desconocido o desactualizado: pedirlo y reintentar
+      const g = await fetch(`${api}?ref=${COPIA_RAMA}`, { headers: cab });
+      r = await enviar(g.ok ? (await g.json()).sha : undefined);
+    }
+    if (!r.ok) throw new Error('GitHub respondió ' + r.status + (r.status === 403 || r.status === 404 ? ' (¿falta el permiso «Contents: Read and write»?)' : ''));
+    const j = await r.json();
+    localStorage.setItem(COPIA_KEY, JSON.stringify({ huella: h, sha: j.content && j.content.sha, fecha: new Date().toISOString() }));
+    S.ultimaCopia = new Date().toISOString(); S.ultimoErrorCopia = null; guardar();
+  } catch (e) { S.ultimoErrorCopia = String(e.message || e); guardar(); }
+  finally { subiendo = false; }
+}
+window.addEventListener('online', () => { intentarEnvios(); subirCopia(true); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { intentarEnvios(true); subirCopia(true); } else { intentarEnvios(); subirCopia(); }
+});
+window.addEventListener('hashchange', () => subirCopia());
 
 function finalizarSesion(f, irAResumen = true) {
   const dia = S.logs[f] = S.logs[f] || { items: {}, nota: '' };
@@ -642,6 +675,7 @@ function finalizarSesion(f, irAResumen = true) {
   if (!dia.fin) dia.fin = Date.now();
   const aj = aplicarAjustes(f);
   encolarEnvio('ses-' + f);
+  setTimeout(() => subirCopia(true), 1500);
   if (parse(f).getDay() === 0) encolarEnvio('sem-' + f);
   guardar(); pararTimer();
   if (aj.length) setTimeout(() => toast(`🔧 Plan reajustado: ${aj.map(c => EJ[c.despues].n).join(', ')}`), 400);
@@ -1063,7 +1097,10 @@ function vistaPerfil() {
     ${conf ? `<p>Estado: <b>conectado</b> a ${esc(conf.repo)} #${conf.pr}${S.ultimoErrorEnvio ? ` · <span class="nota">último error: ${esc(S.ultimoErrorEnvio)}</span>` : ''}${Object.keys(S.porEnviar || {}).length ? ` · pendientes: ${Object.keys(S.porEnviar).length}` : ''}</p>` : ''}
     <label>Token de GitHub (fine-grained)<input id="gh-token" type="password" autocomplete="off" placeholder="${conf ? '•••••• (guardado)' : 'github_pat_…'}"></label>
     <div class="form-fila"><label>Repositorio<input id="gh-repo" type="text" value="${esc(conf ? conf.repo : 'rasafari21-tech/Workout')}"></label><label>Buzón (PR nº)<input id="gh-pr" type="number" value="${conf ? conf.pr : 1}"></label></div>
-    <div class="fila-btn"><button class="btn" data-accion="conf-guardar">Guardar y probar</button>${conf ? '<button class="btn sec" data-accion="conf-borrar">Quitar</button>' : ''}</div></section>`;
+    <div class="fila-btn"><button class="btn" data-accion="conf-guardar">Guardar y probar</button>${conf ? '<button class="btn sec" data-accion="conf-borrar">Quitar</button>' : ''}</div>
+    ${conf ? `<label class="ajuste"><input type="checkbox" data-ajuste="copiaAuto" ${S.ajustes.copiaAuto !== false ? 'checked' : ''}> Copia automática de mis datos en el repositorio privado (rama «copias»)</label>
+    <p class="ayuda">${copiaEstado().fecha ? `Última copia subida: ${esc(new Date(copiaEstado().fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}.` : 'Aún no se ha subido ninguna copia.'}${S.ultimoErrorCopia ? ` <span class="nota">Error: ${esc(S.ultimoErrorCopia)}</span>` : ''} Se sube sola al terminar cada sesión, al salir de la app y al cambiar de pantalla (máximo una vez por minuto), solo si algo cambió.</p>
+    <div class="fila-btn"><button class="btn sec" data-accion="copia-ya">☁️ Subir copia ahora</button></div>` : ''}</section>`;
   h += `<section class="tarjeta creditos"><h3>Créditos de imágenes</h3>
     <p>Animaciones e imágenes de ejercicios: <b>${esc(CREDITO_IMAGENES.aviso)}</b>. Son propiedad de Gym visual y se muestran a 180×180, tomadas del proyecto <a href="${CREDITO_IMAGENES.fuente}" target="_blank" rel="noopener">exercises-dataset</a>. Su uso se rige por los <a href="${CREDITO_IMAGENES.terminos}" target="_blank" rel="noopener">términos de Gym visual</a>.</p>
     <p>Algunas animaciones son aproximadas (no hay una exacta): flexiones pike, colgado de la barra, superman, plancha, sentadilla con mochila, elevaciones de rodillas colgado, hollow hold e intervalos. Se marcan como «animación aproximada».</p></section>`;
@@ -1286,6 +1323,9 @@ document.addEventListener('click', ev => {
     localStorage.setItem(CONF_KEY, JSON.stringify({ token: tok || prev.token, repo, pr }));
     publicarEnBuzon('✅ Prueba de conexión desde la app Workout.').then(() => { toast('✅ Conectado: los informes se enviarán solos'); S.ultimoErrorEnvio = null; guardar(); render(); intentarEnvios(); })
       .catch(e => { alert('No se pudo enviar: ' + e.message + '. Revisa el token (permiso «Pull requests: lectura y escritura» en el repositorio Workout).'); });
+  } else if (a === 'copia-ya') {
+    localStorage.setItem(COPIA_KEY, JSON.stringify({ ...copiaEstado(), huella: null }));
+    subirCopia(true).then(() => { toast(S.ultimoErrorCopia ? '⚠️ ' + S.ultimoErrorCopia : '☁️ Copia subida a GitHub'); render(); });
   } else if (a === 'conf-borrar') {
     if (confirm('¿Quitar el envío automático y borrar el token de este teléfono?')) { localStorage.removeItem(CONF_KEY); render(); }
   } else if (a === 'informe-semana') { compartirTexto(informeSemana(f), `Check-in ${f}`);
@@ -1458,6 +1498,7 @@ cargar().then(() => {
   if (!location.hash) location.replace('#/hoy');
   render();
   intentarEnvios();
+  setTimeout(() => subirCopia(), 3000);
 });
 document.getElementById('bt-pausa').addEventListener('click', () => pausarTimer());
 document.getElementById('bt-stop').addEventListener('click', () => pararTimer());
