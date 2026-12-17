@@ -703,9 +703,10 @@ function informeSesion(f) {
   const L = [`# Sesión ${f} · ${ses.n} · semana ${semanaNum(f)}${ses.fase ? ' · fase ' + ses.fase.n : ''}`];
   L.push(`Disposición: ${d ? `${d.semaforo} (Hooper ${d.suma}/28: sueño ${d.sueno}, estrés ${d.estres}, fatiga ${d.fatiga}, agujetas ${d.agujetas}${d.horas ? `; ${d.horas} h` : ''})${d.dolor ? ` · DOLOR ${d.dolorZona || ''} ${d.dolorInt ?? ''}/10` : ''}${d.enfermo ? ' · ENFERMO' : ''}` : 'sin registrar'}`);
   L.push(`Completado: ${pctDia(f) ?? 0} % · Duración: ${min != null ? min + ' min' : '—'} · sRPE: ${dia.srpe ?? '—'}${dia.srpe != null && min ? ` (carga ${dia.srpe * min})` : ''}`);
-  L.push('', '## Ejercicios (series · reserva · kg · anterior)');
+  L.push('', '## Ejercicios (series · reserva · kg · anterior) — * = estimado, marcado como hecho sin escribir repeticiones');
   for (const x of items) {
-    const vals = x.sets.slice(0, x.s).map(v => v ?? '–').join('/');
+    const est = (S.logs[f].items[x.id] || {}).est || [];
+    const vals = x.sets.slice(0, x.s).map((v, k) => v == null ? '–' : v + (est[k] ? '*' : '')).join('/');
     const rir = x.rir.slice(0, x.s).map(RIR_TXT).join('/');
     L.push(`- ${x.n} [${x.s}×${x.r[0]}-${x.r[1]}${x.tiempo ? ' s' : ''}]: ${vals || 'sin datos'}${x.st === 'no' ? ' (NO HECHO)' : ''} · RIR ${rir || '–'}${x.kg ? ` · ${x.kg} kg` : ''} · antes: ${x.prev ? x.prev.sets.map(v => v ?? '–').join('/') + (x.prev.kg ? ` @${x.prev.kg} kg` : '') + ` (${x.prev.f})` : '—'}${x.nota ? ` · nota: ${x.nota}` : ''}`);
   }
@@ -779,6 +780,11 @@ function ultimoRegistro(e, antesDe) {
   return null;
 }
 
+function kgPorDefecto(f, it) {
+  // última mochila usada en cualquier ejercicio con peso (o 8 kg, la de partida)
+  for (const x of Object.keys(S.logs).filter(d => d <= f).sort().reverse()) for (const li of Object.values(S.logs[x].items || {})) if (li.kg != null) return li.kg;
+  return 8;
+}
 function escalonDe(e) {
   const base = Object.prototype.hasOwnProperty.call(EQUIV, e) ? EQUIV[e] : e;
   if (!base) return {};
@@ -850,7 +856,8 @@ function vistaEjercicio(fecha, id) {
         <button class="mini no" data-accion="cal-quitar" ${A} data-k="${k}" aria-label="Quitar">✕</button></div>`;
     });
     if (done === 0) h += `<button class="chip" data-accion="cal-add" ${A}>＋ Serie de calentamiento</button>`;
-    if (ex.peso) h += `<label class="kg">Peso de la mochila <input type="number" inputmode="decimal" step="0.5" min="0" data-campo="kg" ${A} value="${li.kg ?? (sug && sug.kg != null ? sug.kg : '')}" placeholder="8"> kg</label>`;
+    if (ex.peso) h += `<label class="kg">Peso de la mochila <input type="number" inputmode="decimal" step="0.5" min="0" data-campo="kg" ${A} value="${li.kg ?? (sug && sug.kg != null ? sug.kg : kgPorDefecto(fecha, it))}" placeholder="8"> kg</label>`;
+    if (done > 0 && Array.from({ length: done }, (_, k) => (li.rir || [])[k]).some(x => x == null)) h += `<div class="rir todas"><span>Reserva de todas las series sin marcar:</span>${[[0, '0 (fallo)'], [1, '1-2'], [3, '3+']].map(([val, t]) => `<button class="chip" data-accion="rir-todas" ${A} data-v="${val}">${t}</button>`).join('')}</div>`;
     const prevSets = ult ? ult.li.sets : [];
     for (let k = 0; k < it.s; k++) {
       const v = (li.sets || [])[k];
@@ -1263,6 +1270,18 @@ document.addEventListener('click', ev => {
   if (a === 'st') {
     const li = logItem(f, id), ses = sesionDe(f), it = ses.items.find(x => x.id === id);
     li.st = li.st === t.dataset.st ? null : t.dataset.st;
+    if (li.st === 'hecho' && it.s && it.r) {
+      // Guardar lo que se ve en pantalla (valores sugeridos incluidos) y completar series vacías con la sugerencia (marcadas como estimadas)
+      const sug = sugerenciaDe(f, it); li.sets = li.sets || []; li.est = li.est || [];
+      for (let k = 0; k < it.s; k++) {
+        if (li.sets[k] != null) continue;
+        const inp = document.querySelector(`input[data-campo=set][data-id="${id}"][data-k="${k}"]`);
+        if (inp && inp.value !== '') li.sets[k] = Number(inp.value);
+        else if (sug) { li.sets[k] = sug.reps[k]; li.est[k] = true; }
+      }
+      const kgInp = document.querySelector(`input[data-campo=kg][data-id="${id}"]`);
+      if (EJ[it.e].peso && li.kg == null) li.kg = kgInp && kgInp.value !== '' ? Number(kgInp.value) : kgPorDefecto(f, it);
+    }
     if (li.st === 'hecho' && it.s) li.done = Math.max(li.done || 0, it.s);
     if (li.st === 'no') li.done = 0;
     guardar();
@@ -1301,6 +1320,10 @@ document.addEventListener('click', ev => {
     const li = logItem(f, id), k = Number(t.dataset.k);
     const inp = document.querySelector(`input[data-campo=set][data-k="${k}"]`);
     inp.value = li.sets[k - 1]; inp.classList.remove('sug-val'); guardarCampo(inp); render();
+  } else if (a === 'rir-todas') {
+    const li = logItem(f, id); li.rir = li.rir || [];
+    for (let k = 0; k < (li.done || 0); k++) if (li.rir[k] == null) li.rir[k] = Number(t.dataset.v);
+    guardar(); render();
   } else if (a === 'rir') {
     const li = logItem(f, id); li.rir = li.rir || []; li.rir[Number(t.dataset.k)] = Number(t.dataset.v);
     if (Number(t.dataset.v) === 0) toast('Anotado. Intenta dejar 1-2 en reserva en la próxima serie');
@@ -1504,7 +1527,7 @@ cargar().then(() => {
 document.getElementById('bt-pausa').addEventListener('click', () => pausarTimer());
 document.getElementById('bt-stop').addEventListener('click', () => pararTimer());
 // Actualizaciones: busca versión nueva al abrir/volver a la app y recarga sola cuando la hay
-const APP_VERSION = 'v17';
+const APP_VERSION = 'v18';
 if ('serviceWorker' in navigator) {
   const habiaControlador = !!navigator.serviceWorker.controller;
   let recargado = false;

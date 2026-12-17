@@ -159,6 +159,7 @@ function analizarTexto(txt) {
     dolor: hay(/dolor|duele|molest|pinchaz|punzad|crujid|chasquid|lesion|torc|esguince|hinchad|tendon|articulac/) && !hay(/sin dolor|no (me )?duele|nada de dolor|ningun dolor/),
     fatiga: hay(/cansad|agotad|reventad|sin energia|fatiga|dormi (mal|poco)|sueno|desvel|muerto/),
     animoBajo: hay(/desmotiv|sin ganas|no tengo ganas|triste|estresad|ansios|aburrid|harto/),
+    estimulante: hay(/monster|red ?bull|energetic|bebida energ|pre-?entreno|preworkout|burn|cafeina|cafe doble|speed/),
     positivo: hay(/bien|genial|excelente|fuerte|con energia|motivad|facil|me senti super|increible/) && !hay(/no (me )?(senti|siento) bien|mal/)
   };
   if (r.alarma || r.dolor) r.positivo = false;
@@ -234,6 +235,7 @@ function revisarSesion(items, extra = {}) {
     if (a.alarma) alertas.unshift(`En «${origen}» escribiste «${txt.slice(0, 80)}»: mareo, pecho, fiebre o falta de aire son señales para PARAR y consultar a un médico.`);
     else if (a.dolor) alertas.unshift(`En «${origen}» mencionas dolor o molestia («${txt.slice(0, 80)}»). Si es articular, localizado o va a más, no es agujeta: no progreses esa zona.`);
     if (a.fatiga) necesidades.push(`En «${origen}» dices que estás cansado o dormiste mal: prioriza dormir 8-10 h; mientras dure, se mantiene sin subir.`);
+    if (a.estimulante) necesidades.push(`En «${origen}» mencionas una bebida energética o estimulante: a tu edad la AAP recomienda evitarlas (mucha cafeína y azúcar) y pueden dar mareo o palpitaciones. Mejor agua y comida 2-3 h antes de entrenar.`);
     if (a.animoBajo) necesidades.push(`En «${origen}» se nota poco ánimo: está bien hacer la sesión mínima (calentamiento + los 2 primeros ejercicios). La constancia vale más que una sesión perfecta.`);
     if (a.positivo && !a.dolor && !a.fatiga && !señales.yaPositivo && (señales.yaPositivo = true)) fuertes.push(`Te sentiste bien («${txt.slice(0, 60)}»): buen día para apretar en las series clave.`);
   }
