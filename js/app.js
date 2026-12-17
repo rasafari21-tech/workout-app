@@ -1101,6 +1101,7 @@ function vistaPerfil() {
     ${conf ? `<label class="ajuste"><input type="checkbox" data-ajuste="copiaAuto" ${S.ajustes.copiaAuto !== false ? 'checked' : ''}> Copia automática de mis datos en el repositorio privado (rama «copias»)</label>
     <p class="ayuda">${copiaEstado().fecha ? `Última copia subida: ${esc(new Date(copiaEstado().fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}.` : 'Aún no se ha subido ninguna copia.'}${S.ultimoErrorCopia ? ` <span class="nota">Error: ${esc(S.ultimoErrorCopia)}</span>` : ''} Se sube sola al terminar cada sesión, al salir de la app y al cambiar de pantalla (máximo una vez por minuto), solo si algo cambió.</p>
     <div class="fila-btn"><button class="btn sec" data-accion="copia-ya">☁️ Subir copia ahora</button></div>` : ''}</section>`;
+  h += `<p class="ayuda version">Versión de la app: ${APP_VERSION}</p>`;
   h += `<section class="tarjeta creditos"><h3>Créditos de imágenes</h3>
     <p>Animaciones e imágenes de ejercicios: <b>${esc(CREDITO_IMAGENES.aviso)}</b>. Son propiedad de Gym visual y se muestran a 180×180, tomadas del proyecto <a href="${CREDITO_IMAGENES.fuente}" target="_blank" rel="noopener">exercises-dataset</a>. Su uso se rige por los <a href="${CREDITO_IMAGENES.terminos}" target="_blank" rel="noopener">términos de Gym visual</a>.</p>
     <p>Algunas animaciones son aproximadas (no hay una exacta): flexiones pike, colgado de la barra, superman, plancha, sentadilla con mochila, elevaciones de rodillas colgado, hollow hold e intervalos. Se marcan como «animación aproximada».</p></section>`;
@@ -1502,7 +1503,21 @@ cargar().then(() => {
 });
 document.getElementById('bt-pausa').addEventListener('click', () => pausarTimer());
 document.getElementById('bt-stop').addEventListener('click', () => pararTimer());
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Actualizaciones: busca versión nueva al abrir/volver a la app y recarga sola cuando la hay
+const APP_VERSION = 'v17';
+if ('serviceWorker' in navigator) {
+  const habiaControlador = !!navigator.serviceWorker.controller;
+  let recargado = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!habiaControlador || recargado) return;
+    recargado = true; toast('⬆️ App actualizada'); setTimeout(() => location.reload(), 600);
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    const buscar = () => reg.update().catch(() => {});
+    buscar();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') buscar(); });
+  }).catch(() => {});
+}
 // Al volver a la app a otro día, refresca "Hoy"
 let diaVisto = hoyStr();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && hoyStr() !== diaVisto) { diaVisto = hoyStr(); render(); } });
