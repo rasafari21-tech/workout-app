@@ -700,7 +700,7 @@ function semanaNum(f) { return Math.floor(diasEntre(PLAN.inicio, f) / 7) + 1; }
 function informeSesion(f) {
   const { ses, items, rev } = datosRevision(f), dia = S.logs[f] || {}, d = dia.disp;
   const min = dia.inicio ? Math.max(1, Math.round(((dia.ultimaSerie || dia.fin || Date.now()) - dia.inicio) / 60000) + (dia.ultimaSerie ? 2 : 0)) : null;
-  const L = [`# Sesión ${f} · ${ses.n} · semana ${semanaNum(f)}${ses.fase ? ' · fase ' + ses.fase.n : ''}`];
+  const L = [`# Sesión ${f} · ${ses.n} · semana ${semanaNum(f)}${ses.fase ? ' · fase ' + ses.fase.n : ''} · app ${APP_VERSION}`];
   L.push(`Disposición: ${d ? `${d.semaforo} (Hooper ${d.suma}/28: sueño ${d.sueno}, estrés ${d.estres}, fatiga ${d.fatiga}, agujetas ${d.agujetas}${d.horas ? `; ${d.horas} h` : ''})${d.dolor ? ` · DOLOR ${d.dolorZona || ''} ${d.dolorInt ?? ''}/10` : ''}${d.enfermo ? ' · ENFERMO' : ''}` : 'sin registrar'}`);
   L.push(`Completado: ${pctDia(f) ?? 0} % · Duración: ${min != null ? min + ' min' : '—'} · sRPE: ${dia.srpe ?? '—'}${dia.srpe != null && min ? ` (carga ${dia.srpe * min})` : ''}`);
   L.push('', '## Ejercicios (series · reserva · kg · anterior) — * = estimado, marcado como hecho sin escribir repeticiones');
@@ -723,7 +723,7 @@ function informeSesion(f) {
   return L.join('\n');
 }
 function informeSemana(domingo) {
-  const lunes = semanaDe(domingo), L = [`# Check-in semanal · semana ${semanaNum(lunes)} (${lunes} → ${domingo})`];
+  const lunes = semanaDe(domingo), L = [`# Check-in semanal · semana ${semanaNum(lunes)} (${lunes} → ${domingo}) · app ${APP_VERSION}`];
   let hechas = 0; const disp = [];
   for (let i = 0; i < 6; i++) { const f = addDays(lunes, i); if ((pctDia(f) || 0) >= 80) hechas++; if (S.logs[f] && S.logs[f].disp) disp.push(S.logs[f].disp); }
   const horas = disp.filter(d => d.horas).map(d => Number(d.horas));
@@ -1108,7 +1108,8 @@ function vistaPerfil() {
     ${conf ? `<label class="ajuste"><input type="checkbox" data-ajuste="copiaAuto" ${S.ajustes.copiaAuto !== false ? 'checked' : ''}> Copia automática de mis datos en el repositorio privado (rama «copias»)</label>
     <p class="ayuda">${copiaEstado().fecha ? `Última copia subida: ${esc(new Date(copiaEstado().fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}.` : 'Aún no se ha subido ninguna copia.'}${S.ultimoErrorCopia ? ` <span class="nota">Error: ${esc(S.ultimoErrorCopia)}</span>` : ''} Se sube sola al terminar cada sesión, al salir de la app y al cambiar de pantalla (máximo una vez por minuto), solo si algo cambió.</p>
     <div class="fila-btn"><button class="btn sec" data-accion="copia-ya">☁️ Subir copia ahora</button></div>` : ''}</section>`;
-  h += `<p class="ayuda version">Versión de la app: ${APP_VERSION}</p>`;
+  h += `<div class="fila-btn"><button class="btn sec" data-accion="forzar-act">🔄 Forzar actualización (no borra tus datos)</button></div>
+    <p class="ayuda version">Versión de la app: ${APP_VERSION}</p>`;
   h += `<section class="tarjeta creditos"><h3>Créditos de imágenes</h3>
     <p>Animaciones e imágenes de ejercicios: <b>${esc(CREDITO_IMAGENES.aviso)}</b>. Son propiedad de Gym visual y se muestran a 180×180, tomadas del proyecto <a href="${CREDITO_IMAGENES.fuente}" target="_blank" rel="noopener">exercises-dataset</a>. Su uso se rige por los <a href="${CREDITO_IMAGENES.terminos}" target="_blank" rel="noopener">términos de Gym visual</a>.</p>
     <p>Algunas animaciones son aproximadas (no hay una exacta): flexiones pike, colgado de la barra, superman, plancha, sentadilla con mochila, elevaciones de rodillas colgado, hollow hold e intervalos. Se marcan como «animación aproximada».</p></section>`;
@@ -1347,6 +1348,14 @@ document.addEventListener('click', ev => {
     localStorage.setItem(CONF_KEY, JSON.stringify({ token: tok || prev.token, repo, pr }));
     publicarEnBuzon('✅ Prueba de conexión desde la app Workout.').then(() => { toast('✅ Conectado: los informes se enviarán solos'); S.ultimoErrorEnvio = null; guardar(); render(); intentarEnvios(); })
       .catch(e => { alert('No se pudo enviar: ' + e.message + '. Revisa el token (permiso «Pull requests: lectura y escritura» en el repositorio Workout).'); });
+  } else if (a === 'forzar-act') {
+    // Borra solo la caché de archivos de la app (los datos están en IndexedDB y no se tocan) y recarga
+    toast('🔄 Actualizando…');
+    (async () => {
+      try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (e) { /* nada */ }
+      try { if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) { /* nada */ }
+      location.replace(location.pathname + '?act=' + Date.now() + location.hash);
+    })();
   } else if (a === 'copia-ya') {
     localStorage.setItem(COPIA_KEY, JSON.stringify({ ...copiaEstado(), huella: null }));
     subirCopia(true).then(() => { toast(S.ultimoErrorCopia ? '⚠️ ' + S.ultimoErrorCopia : '☁️ Copia subida a GitHub'); render(); });
@@ -1527,7 +1536,7 @@ cargar().then(() => {
 document.getElementById('bt-pausa').addEventListener('click', () => pausarTimer());
 document.getElementById('bt-stop').addEventListener('click', () => pararTimer());
 // Actualizaciones: busca versión nueva al abrir/volver a la app y recarga sola cuando la hay
-const APP_VERSION = 'v18';
+const APP_VERSION = 'v19';
 if ('serviceWorker' in navigator) {
   const habiaControlador = !!navigator.serviceWorker.controller;
   let recargado = false;
