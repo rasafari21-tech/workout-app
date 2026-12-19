@@ -369,13 +369,14 @@ function pintarIntervalos() {
   }
   if (IV.fin) {
     const t = (Date.now() - IV.inicio) / 1000, fase = Math.floor(t / 30);
-    if (fase !== IV.ultimaFase) { IV.ultimaFase = fase; pitido(fase % 2 === 0 ? 2 : 1, fase % 2 === 0 ? 1000 : 600); vibrar([200]); hablar(fase % 2 === 0 ? 'Fuerte' : 'Suave'); }
+    if (fase !== IV.ultimaFase) { IV.ultimaFase = fase; pitido(fase % 2 === 0 ? 2 : 1, fase % 2 === 0 ? 1000 : 600); vibrar([200]); hablar(fase % 2 === 0 ? INTERVALOS_SIN_SALTO[Math.floor(fase / 2) % INTERVALOS_SIN_SALTO.length].n : 'Suave'); }
   }
   if (!el) return;
   if (!IV.fin) { el.innerHTML = `<button class="btn grande" data-accion="iv-start">▶ Empezar 10 min (30 s / 30 s)</button>`; return; }
   const t = (Date.now() - IV.inicio) / 1000, fase = Math.floor(t / 30), dentro = 30 - (t % 30);
-  const fuerte = fase % 2 === 0;
-  el.innerHTML = `<div class="iv ${fuerte ? 'fuerte' : 'suave'}"><div class="iv-fase">${fuerte ? 'FUERTE' : 'Suave'}</div>
+  const fuerte = fase % 2 === 0, bloque = INTERVALOS_SIN_SALTO[Math.floor(fase / 2) % INTERVALOS_SIN_SALTO.length];
+  el.innerHTML = `<div class="iv ${fuerte ? 'fuerte' : 'suave'}"><div class="iv-fase">${fuerte ? 'RÁPIDO · ' + esc(bloque.n) : 'Suave · marcha en el sitio'}</div>
+    ${fuerte ? `<div class="iv-cue">${esc(bloque.c)}</div>` : ''}
     <div class="iv-num">${Math.ceil(dentro)}</div><div>Intervalo ${Math.floor(fase / 2) + 1} de 10 · quedan ${mmss((IV.fin - Date.now()) / 1000)}</div></div>
     <button class="btn" data-accion="iv-stop">■ Detener</button>`;
 }
@@ -486,7 +487,7 @@ function vistaHoy(fecha) {
   if (esHoy && Object.keys(S.logs).length > 2 && (!S.ultimaCopia || diasEntre(S.ultimaCopia.slice(0, 10), fecha) >= 7)) {
     h += `<div class="aviso copia">💾 ${S.ultimaCopia ? 'Hace más de una semana de tu última copia.' : 'Aún no has hecho ninguna copia de tus datos.'} <button class="chip" data-accion="exportar">Hacer copia</button></div>`;
   }
-  if (ses.circuito) h += `<div class="aviso">🔁 4 vueltas: 5 flexiones, 2 dominadas negativas, 15 sentadillas, 10 remos por lado, 12 fondos, 30 s hollow hold. 2 min de descanso entre vueltas. Luego 10 min de intervalos.</div>`;
+  if (ses.circuito) h += `<div class="aviso">🔁 4 vueltas: 5 flexiones, 2 dominadas negativas, 15 sentadillas, 10 remos por lado, 12 fondos, 30 s hollow hold. 2 min de descanso entre vueltas. Luego 10 min de intervalos <b>sin saltos</b> (30 s rápido / 30 s suave; la app te dice qué hacer en cada bloque).</div>`;
   h += '<div class="lista">';
   ses.items.forEach((it, i) => {
     const ex = EJ[it.e], li = peekItem(fecha, it.id) || {};
@@ -1569,7 +1570,7 @@ cargar().then(() => {
 document.getElementById('bt-pausa').addEventListener('click', () => pausarTimer());
 document.getElementById('bt-stop').addEventListener('click', () => pararTimer());
 // Actualizaciones: busca versión nueva al abrir/volver a la app y recarga sola cuando la hay
-const APP_VERSION = 'v20';
+const APP_VERSION = 'v21';
 if ('serviceWorker' in navigator) {
   const habiaControlador = !!navigator.serviceWorker.controller;
   let recargado = false;

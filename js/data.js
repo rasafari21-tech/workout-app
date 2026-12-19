@@ -98,8 +98,8 @@ const EJ = {
     cue: 'Boca arriba, brazos y rodillas arriba. Extiende brazo y pierna contrarios sin despegar la zona lumbar.' },
   hollow: { n: 'Hollow hold', tipo: 'tiempo', g: ['abdomen'], img: '0459', alt: true,
     cue: 'Boca arriba, lumbar pegada al suelo, hombros y piernas ligeramente elevados.' },
-  intervalos: { n: 'Intervalos 30 s fuerte / 30 s suave', tipo: 'intervalos', g: ['piernas'], g2: ['abdomen'], img: '3224', alt: true,
-    cue: '10 min: 30 s fuerte (skipping, jumping jacks, burpees suaves) y 30 s suave (marcha).' },
+  intervalos: { n: 'Intervalos sin saltos 30 s / 30 s', tipo: 'intervalos', g: ['piernas'], g2: ['abdomen'], img: '0630', alt: true,
+    cue: '10 min sin saltar, con los pies siempre en el suelo: 30 s rápido y 30 s suave (marcha en el sitio). Los bloques rápidos rotan: rodillas altas marchando, sentadillas rápidas sin saltar, escaladores lentos, boxeo al aire y burpee caminado (sin salto).' },
   caminata: { n: 'Caminata 25-30 min', tipo: 'cardio', g: ['piernas'], img: null, cue: 'Ritmo cómodo, puedes hablar.' }
 };
 
@@ -205,6 +205,15 @@ const ESCALERAS = {
 };
 // Ejercicios que equivalen a un escalón
 const EQUIV = { flex_neg3: 'flex', dom_neg: 'dom_neg5', dom_sup_neg: 'dom_neg5', superman: null, remo_mochila: 'remo_barra', flex_manos_silla: 'flex_barra' };
+
+// Bloques rápidos de los intervalos (sin impacto)
+const INTERVALOS_SIN_SALTO = [
+  { n: 'Rodillas altas marchando', c: 'Marcha en el sitio subiendo rodillas a la cadera y braceando rápido. Sin saltar.' },
+  { n: 'Sentadillas rápidas', c: 'Sentadillas a ritmo alto sin despegar los pies del suelo.' },
+  { n: 'Escaladores lentos', c: 'Posición de flexión, lleva una rodilla al pecho y luego la otra, pisando en silencio.' },
+  { n: 'Boxeo al aire', c: 'Golpes rápidos con los dos brazos, rodillas un poco flexionadas, moviendo los pies sin saltar.' },
+  { n: 'Burpee caminado', c: 'Agáchate, apoya las manos, lleva los pies atrás de uno en uno, vuelve igual y ponte de pie. Sin salto.' }
+];
 
 const SEGURIDAD = [
   'Dolor agudo o en una articulación (hombro, codo, muñeca, rodilla, espalda) no son agujetas: para el ejercicio.',

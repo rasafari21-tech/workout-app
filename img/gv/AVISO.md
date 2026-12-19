@@ -39,3 +39,4 @@ Si Gym visual lo solicita, estas imágenes se retirarán.
 | 1759.gif / 1759.jpg | single leg squat (pistol) male |
 | 1761.gif / 1761.jpg | hanging oblique knee raise |
 | 1771.gif / 1771.jpg | bodyweight kneeling triceps extension |
+| 0630.gif / 0630.jpg | mountain climber |
