@@ -193,7 +193,7 @@ function entradas(excluir) {
     for (const it of ses.items) {
       if (excluir && excluir.f === f && excluir.id === it.id) continue;
       const li = peekItem(f, it.id); if (!li || !li.sets) continue;
-      const sets = li.sets.slice(0, it.s).filter(v => v != null);
+      const sets = li.sets.slice(0, it.s).filter((v, k) => v != null && !(li.est || [])[k]);
       if (sets.length) out.push({ f, e: it.e, sets, kg: li.kg || null, tiempo: EJ[it.e].tipo === 'tiempo' });
     }
   }
@@ -487,6 +487,12 @@ function vistaHoy(fecha) {
   if (esHoy && Object.keys(S.logs).length > 2 && (!S.ultimaCopia || diasEntre(S.ultimaCopia.slice(0, 10), fecha) >= 7)) {
     h += `<div class="aviso copia">💾 ${S.ultimaCopia ? 'Hace más de una semana de tu última copia.' : 'Aún no has hecho ninguna copia de tus datos.'} <button class="chip" data-accion="exportar">Hacer copia</button></div>`;
   }
+  if (ses.circuito) {
+    const vueltasHechas = Math.min(...ses.items.filter(i => contable(i) && EJ[i.e].tipo !== 'intervalos').map(i => { const li = peekItem(fecha, i.id); return li ? (li.st === 'hecho' ? i.s : (li.done || 0)) : 0; }));
+    const nV = Math.max(...ses.items.filter(i => contable(i) && EJ[i.e].tipo !== 'intervalos').map(i => i.s));
+    h += `<section class="tarjeta vueltas"><h3>🔁 Vueltas completadas</h3><p class="ayuda">Toca cuántas vueltas completas hiciste: se registran las repeticiones del plan en cada ejercicio. Si en alguno hiciste menos, entra y corrígelo.</p>
+      <div class="chips">${Array.from({ length: nV + 1 }, (_, n) => `<button class="chip ${n === vueltasHechas ? 'act' : ''}" data-accion="vueltas" data-f="${fecha}" data-n="${n}">${n}</button>`).join('')}</div></section>`;
+  }
   if (ses.circuito) h += `<div class="aviso">🔁 4 vueltas: 5 flexiones, 2 dominadas negativas, 15 sentadillas, 10 remos por lado, 12 fondos, 30 s hollow hold. 2 min de descanso entre vueltas. Luego 10 min de intervalos <b>sin saltos</b> (30 s rápido / 30 s suave; la app te dice qué hacer en cada bloque).</div>`;
   h += '<div class="lista">';
   ses.items.forEach((it, i) => {
@@ -559,7 +565,8 @@ function registrosPrevios(e, antesDe, n = 2) {
     const ses = sesionDe(f); if (!ses) continue;
     for (const it of ses.items) if (it.e === e) {
       const li = peekItem(f, it.id);
-      if (li && li.sets && li.sets.some(v => v != null)) { out.push({ f, sets: li.sets.slice(0, it.s), kg: li.kg || null }); break; }
+      const reales = (li && li.sets || []).slice(0, it.s).map((v, k) => (li.est || [])[k] ? null : v);
+      if (reales.some(v => v != null)) { out.push({ f, sets: reales, kg: li.kg || null }); break; }
     }
     if (out.length >= n) break;
   }
@@ -573,7 +580,7 @@ function datosRevision(f) {
     const li = peekItem(f, it.id) || {};
     const [p1, p2] = registrosPrevios(it.e, f, 2);
     const r = recs.find(x => x.e === it.e);
-    items.push({ e: it.e, id: it.id, n: ex.n, s: it.s, r: it.r, sets: li.sets || [], rir: li.rir || [], kg: li.kg || null, tiempo: ex.tipo === 'tiempo', peso: !!ex.peso, st: li.st,
+    items.push({ e: it.e, id: it.id, n: ex.n, s: it.s, r: it.r, sets: li.sets || [], est: li.est || [], rir: li.rir || [], kg: li.kg || null, tiempo: ex.tipo === 'tiempo', peso: !!ex.peso, st: li.st,
       prev: p1 || null, prev2: p2 || null, record: r ? (r.tipo === 'volumen' ? `${num(r.valor)} kg·reps` : `${r.valor}${r.tipo === 'tiempo' ? ' s' : ' reps'}`) : null, nota: li.nota || '' });
   }
   const textos = [
@@ -807,7 +814,7 @@ function ultimoRegistro(e, antesDe) {
     const ses = sesionDe(f); if (!ses) continue;
     for (const it of ses.items) if (it.e === e) {
       const li = peekItem(f, it.id);
-      if (li && li.sets && li.sets.some(v => v != null)) return { f, it, li };
+      if (li && li.sets && li.sets.some((v, k) => v != null && !(li.est || [])[k])) return { f, it, li: { ...li, sets: li.sets.map((v, k) => (li.est || [])[k] ? null : v) } };
     }
   }
   return null;
@@ -1354,6 +1361,18 @@ document.addEventListener('click', ev => {
     const li = logItem(f, id), k = Number(t.dataset.k);
     const inp = document.querySelector(`input[data-campo=set][data-k="${k}"]`);
     inp.value = li.sets[k - 1]; inp.classList.remove('sug-val'); guardarCampo(inp); render();
+  } else if (a === 'vueltas') {
+    const n = Number(t.dataset.n), ses = sesionDe(f), dia = S.logs[f] = S.logs[f] || { items: {}, nota: '' };
+    if (n > 0 && !dia.inicio) dia.inicio = Date.now();
+    for (const it of ses.items) {
+      if (!contable(it) || EJ[it.e].tipo === 'intervalos') continue;
+      const li = logItem(f, it.id), k = Math.min(n, it.s);
+      li.sets = Array.from({ length: k }, (_, i) => (li.sets || [])[i] != null && !(li.est || [])[i] ? li.sets[i] : it.r[1]);
+      li.est = []; li.done = k; li.st = k >= it.s ? 'hecho' : (k === 0 ? null : null);
+      if (EJ[it.e].peso && li.kg == null) li.kg = kgPorDefecto(f, it);
+    }
+    dia.ultimaSerie = Date.now();
+    guardar(); render(); toast(`🔁 ${n} ${n === 1 ? 'vuelta registrada' : 'vueltas registradas'}`);
   } else if (a === 'rir-todas') {
     const li = logItem(f, id); li.rir = li.rir || [];
     for (let k = 0; k < (li.done || 0); k++) if (li.rir[k] == null) li.rir[k] = Number(t.dataset.v);
@@ -1570,7 +1589,7 @@ cargar().then(() => {
 document.getElementById('bt-pausa').addEventListener('click', () => pausarTimer());
 document.getElementById('bt-stop').addEventListener('click', () => pararTimer());
 // Actualizaciones: busca versión nueva al abrir/volver a la app y recarga sola cuando la hay
-const APP_VERSION = 'v21';
+const APP_VERSION = 'v22';
 if ('serviceWorker' in navigator) {
   const habiaControlador = !!navigator.serviceWorker.controller;
   let recargado = false;

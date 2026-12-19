@@ -178,6 +178,13 @@ function analizarTexto(txt) {
 function analizarEjercicio(x) {
   const out = { e: x.e, id: x.id, n: x.n, fuertes: [], necesidades: [], alertas: [], decision: null, motivo: '' };
   const vals = (x.sets || []).slice(0, x.s).filter(v => v != null);
+  const estimadas = (x.est || []).slice(0, x.s).filter(Boolean).length;
+  if (vals.length && estimadas >= vals.length) {
+    out.decision = 'mantener'; out.estimado = true;
+    out.motivo = 'Repeticiones estimadas (marcado como hecho sin escribirlas): no se usan para decidir. Registra las series reales para que el plan se ajuste.';
+    out.necesidades.push(`${x.n}: sin repeticiones reales registradas.`);
+    return out;
+  }
   const u = x.tiempo ? ' s' : '';
   if (!vals.length) {
     if (x.st === 'no') { out.necesidades.push(`${x.n}: no se hizo.`); out.decision = 'mantener'; out.motivo = 'No hecho: repetir la próxima vez sin cambios.'; }
@@ -198,14 +205,18 @@ function analizarEjercicio(x) {
 
   // Puntos fuertes
   if (x.record) out.fuertes.push(`${x.n}: ¡récord! ${x.record}.`);
-  if (tPrev != null && mismaCarga(x.prev) && total > tPrev + 1) out.fuertes.push(`${x.n}: +${total - tPrev}${u || ' reps'} totales frente a la vez anterior (${tPrev} → ${total}).`);
+  const nPrev = x.prev ? x.prev.sets.slice(0, x.s).filter(v => v != null).length : 0;
+  const bestPrev = nPrev ? Math.max(...x.prev.sets.slice(0, x.s).filter(v => v != null)) : null;
+  const mismasSeries = nPrev === vals.length;
+  if (tPrev != null && mismasSeries && mismaCarga(x.prev) && total > tPrev + 1) out.fuertes.push(`${x.n}: +${total - tPrev}${u || ' reps'} totales frente a la vez anterior (${tPrev} → ${total}).`);
   if (todasTope) out.fuertes.push(`${x.n}: máximo del rango (${mx}${u}) en todas las series.`);
   if (caida != null && caida <= 0.2 && rir.some(v => v === 1) && !todasTope && vals.length >= 3) out.fuertes.push(`${x.n}: series constantes (caída ${Math.round(caida * 100)} %) con 1-2 en reserva, como pide el plan.`);
 
   // Alertas de coherencia y técnica
   if (caida != null && caida > 0.33 && vals.length >= 2) out.alertas.push(`${x.n}: las repeticiones caen ${Math.round(caida * 100)} % de la primera a la última serie. Revisa que respetes el descanso; si fue correcto, la primera serie estaba más cerca del fallo de lo que marcaste.`);
   if (caida === 0 && vals.length >= 3 && rir.length && rir.every(v => v === 1)) out.alertas.push(`${x.n}: sin ninguna caída con «1-2 en reserva» en todas: probablemente te quedaban más. Cuenta como «3+».`);
-  if (tPrev != null && mismaCarga(x.prev) && tPrev > 0 && total > tPrev * 1.3 && total - tPrev >= 3) out.alertas.push(`${x.n}: subiste más de un 30 % de golpe (${tPrev} → ${total}). Comprueba que el recorrido y el ritmo fueron completos.`);
+  const best = Math.max(...vals);
+  if (bestPrev && mismaCarga(x.prev) && best > bestPrev * 1.3 && best - bestPrev >= 3) out.alertas.push(`${x.n}: tu mejor serie subió más de un 30 % de golpe (${bestPrev} → ${best}). Comprueba que el recorrido y el ritmo fueron completos.`);
 
   // Decisión (una por ejercicio)
   if (falloPronto) { out.decision = 'regresar'; out.motivo = 'Fallo (0 en reserva) ya en las primeras series: baja 2-4 kg o usa una variante más fácil y cuenta solo repeticiones limpias.'; out.necesidades.push(`${x.n}: llegaste al fallo demasiado pronto.`); }

@@ -122,4 +122,12 @@ t('dentro del rango con «3+»: +2 por serie hasta el tope', () => {
   const r = P.sugerir(it(4, [12, 15]), mochila, ult(4, [12, 15], [12, null, null, 12], { rir: [3], kg: 8 }));
   assert.equal(r.tipo, 'subir'); assert.deepEqual(r.reps, [14, 14, 14, 14]); assert.equal(r.kg, 8);
 });
+t('series estimadas: no deciden ni alertan', () => {
+  const a = P.analizarEjercicio({ ...base, sets: [10, 10, 10], est: [true, true, true], rir: [3] });
+  assert.equal(a.decision, 'mantener'); assert.ok(a.estimado);
+});
+t('salto >30 % se mide con la mejor serie, no con totales de distinto nº de series', () => {
+  const a = P.analizarEjercicio({ ...base, sets: [7, 7, 7], prev: { sets: [null, null, 8], kg: null } });
+  assert.ok(!a.alertas.some(x => x.includes('30 %')));
+});
 console.log(`\n${n} pruebas correctas`);
