@@ -308,3 +308,5 @@ body.con-accion #barra-timer { bottom: calc(var(--tabs) + env(safe-area-inset-bo
 .esc-ext { display: flex; justify-content: space-between; font-size: 11px; color: var(--texto2); margin-top: 2px; }
 .esc-op label.n1, .esc-op label.n2 { border-color: color-mix(in srgb, var(--verde) 60%, var(--borde)); }
 .esc-op label.n6, .esc-op label.n7 { border-color: color-mix(in srgb, var(--rojo) 60%, var(--borde)); }
+
+.aviso.entrenador { border-color: color-mix(in srgb, var(--azul) 40%, transparent); background: color-mix(in srgb, var(--azul) 10%, var(--superficie)); }

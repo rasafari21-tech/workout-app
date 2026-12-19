@@ -136,6 +136,16 @@ function sesionDe(fecha) {
     const r = S && S.reemplazos && S.reemplazos[it.e];
     if (r && fecha >= r.desde && EJ[r.e] && (fecha >= PLAN.barra || !EJ[r.e].barra)) { it.e = r.e; it.nota = `Ajustado el ${fechaCorta(r.desde)} por tu progreso (en el plan: ${EJ[it.planE].n}).`; }
   }
+  // Ajustes del entrenador (archivo datos/plan-entrenador.json del repositorio privado)
+  const PE = S && S.planEntrenador;
+  if (PE && Array.isArray(PE.ajustes)) for (const it of items) {
+    for (const aj of PE.ajustes) {
+      if (!(aj.e === it.planE || aj.e === it.e) || fecha < aj.desde || (aj.hasta && fecha > aj.hasta) || (aj.sesion && aj.sesion !== key)) continue;
+      if (aj.nuevo && EJ[aj.nuevo] && (fecha >= PLAN.barra || !EJ[aj.nuevo].barra)) it.e = aj.nuevo;
+      if (aj.s) it.s = aj.s; if (aj.r) it.r = aj.r.slice(); if (aj.d != null) it.d = aj.d;
+      it.entrenador = aj.nota || 'Ajustado por tu entrenador.'; it.nota = '📋 ' + it.entrenador;
+    }
+  }
   const sust = (S && S.logs[fecha] && S.logs[fecha].sust) || {};
   for (const it of items) if (sust[it.id] && EJ[sust[it.id]]) {
     it.orig = it.e; it.e = sust[it.id];
@@ -466,6 +476,8 @@ function vistaHoy(fecha) {
     if (d.si) h += `<div class="aviso descarga">📉 ${d.bajan.length ? `Tus repeticiones bajan dos sesiones seguidas en ${esc(d.bajan.map(e => EJ[e].n).join(', '))}` : 'Muchas series al fallo últimamente'}. Una semana de descarga (la mitad de series) puede ayudarte a recuperar.
       <div class="fila-btn"><button class="btn" data-accion="descarga-on">Activar 7 días</button><button class="btn sec" data-accion="descarga-no">Ahora no</button></div></div>`;
   }
+  const pe = S.planEntrenador;
+  if (pe && pe.mensaje && esHoy) h += `<div class="aviso entrenador">📋 <b>Tu entrenador</b> (${esc(fechaCorta(String(pe.actualizado).slice(0, 10)))}): ${esc(pe.mensaje)}</div>`;
   if (PLAN.tests.includes(fecha)) h += tarjetaTests(fecha);
   if (S.ajustes.ggt && esHoy && fecha >= PLAN.barra) h += tarjetaGGT(fecha);
   if (esHoy && fecha >= PLAN.fin) h += `<button class="btn ancho" data-ir="#/final">🏁 Ver el resumen final del plan</button>`;
@@ -663,7 +675,26 @@ async function subirCopia(urgente = false) {
   } catch (e) { S.ultimoErrorCopia = String(e.message || e); guardar(); }
   finally { subiendo = false; }
 }
-window.addEventListener('online', () => { intentarEnvios(); subirCopia(true); });
+// ---------- Plan del entrenador: se descarga del repositorio privado ----------
+let ultimaLecturaPlan = 0;
+async function cargarPlanEntrenador(forzar = false) {
+  const c = confEntrenador(); if (!c) return;
+  if (!forzar && Date.now() - ultimaLecturaPlan < 10 * 60000) return;
+  ultimaLecturaPlan = Date.now();
+  try {
+    const r = await fetch(`https://api.github.com/repos/${c.repo}/contents/datos/plan-entrenador.json?ref=main&t=${Date.now()}`,
+      { headers: { Authorization: `Bearer ${c.token}`, Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
+    if (!r.ok) return;
+    const pe = await r.json();
+    const antes = S.planEntrenador && S.planEntrenador.actualizado;
+    if (pe && pe.actualizado && pe.actualizado !== antes) {
+      S.planEntrenador = pe; guardar();
+      toast('📋 Tu entrenador actualizó el plan'); render();
+    }
+  } catch (e) { /* sin conexión: se usa el último plan descargado */ }
+}
+window.addEventListener('online', () => { intentarEnvios(); subirCopia(true); cargarPlanEntrenador(true); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cargarPlanEntrenador(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { intentarEnvios(true); subirCopia(true); } else { intentarEnvios(); subirCopia(); }
 });
@@ -715,6 +746,7 @@ function informeSesion(f) {
   if (rev.necesidades.length) L.push('Necesidades:', ...rev.necesidades.map(x => '- ' + x));
   if (rev.alertas.length) L.push('A revisar:', ...rev.alertas.map(x => '- ' + x));
   L.push('Decisiones:', ...rev.ejercicios.map(a => `- ${a.n}: ${a.decision} — ${a.motivo}`));
+  if (S.planEntrenador) L.push('', `Plan del entrenador vigente: ${S.planEntrenador.actualizado}`);
   if (d && d.sensacion) L.push('', `Cómo llegaba: ${d.sensacion}`);
   if (dia.sensacionFin) L.push(`Cómo terminé: ${dia.sensacionFin}`);
   if (dia.nota) L.push(`Notas del día: ${dia.nota}`);
@@ -1532,11 +1564,12 @@ cargar().then(() => {
   render();
   intentarEnvios();
   setTimeout(() => subirCopia(), 3000);
+  cargarPlanEntrenador();
 });
 document.getElementById('bt-pausa').addEventListener('click', () => pausarTimer());
 document.getElementById('bt-stop').addEventListener('click', () => pararTimer());
 // Actualizaciones: busca versión nueva al abrir/volver a la app y recarga sola cuando la hay
-const APP_VERSION = 'v19';
+const APP_VERSION = 'v20';
 if ('serviceWorker' in navigator) {
   const habiaControlador = !!navigator.serviceWorker.controller;
   let recargado = false;

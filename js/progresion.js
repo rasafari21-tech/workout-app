@@ -70,6 +70,13 @@ function sugerir(it, ex, ult, esc = {}, descarga = false) {
     if (esc.ant) { r.variante = esc.ant; r.motivo += ` Opción más fácil: «${esc.ant.n}».`; }
     return r;
   }
+  if (rir.some(x => x === 3)) {
+    // «3+» dentro del rango = sobraban repeticiones: subir hasta +2 por serie sin pasar del tope
+    const base = Math.max(...vals);
+    const reps = Array.from({ length: s }, (_, k) => Math.min(mx, Math.max(prev[k] != null ? prev[k] : base, mn) + 2));
+    return { tipo: 'subir', reps, kg: kgPrev, titulo: `Sube: ${fmt(reps)}`,
+      motivo: `${antes} Marcaste «3+» (te sobraban repeticiones): hoy +2 por serie hasta el tope del rango (${mx}${u}) con la misma carga.` };
+  }
   const reps = rellena(prev.map(v => v == null ? null : Math.max(v, mn)), mn).slice(0, s);
   return { tipo: 'mantener', reps, kg: kgPrev, titulo: `Mantén: ${fmt(reps)}`,
     motivo: `${antes} No todas las series llegaron a ${mx}${u}: repite el mismo peso y busca completar el máximo en todas antes de subir.` };

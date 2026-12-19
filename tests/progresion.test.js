@@ -118,4 +118,8 @@ t('disposición: texto con dolor pasa a amarillo; con mareo a rojo', () => {
   assert.equal(P.semaforoDisposicion({ sueno: 2, estres: 2, fatiga: 2, agujetas: 2, sensacion: 'me molesta la rodilla' }).semaforo, 'amarillo');
   assert.equal(P.semaforoDisposicion({ sueno: 2, estres: 2, fatiga: 2, agujetas: 2, sensacion: 'tengo un poco de mareo' }).semaforo, 'rojo');
 });
+t('dentro del rango con «3+»: +2 por serie hasta el tope', () => {
+  const r = P.sugerir(it(4, [12, 15]), mochila, ult(4, [12, 15], [12, null, null, 12], { rir: [3], kg: 8 }));
+  assert.equal(r.tipo, 'subir'); assert.deepEqual(r.reps, [14, 14, 14, 14]); assert.equal(r.kg, 8);
+});
 console.log(`\n${n} pruebas correctas`);
