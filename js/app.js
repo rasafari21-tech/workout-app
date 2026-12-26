@@ -67,6 +67,9 @@ function sesionDe(fecha) {
   const d = parse(fecha);
   let key = PLAN.semana[d.getDay()];
   if (key === 'VIERNES') key = Math.floor(diasEntre(PLAN.inicio, fecha) / 7) % 2 === 0 ? 'TA' : 'TB';
+  // El entrenador puede cambiar la sesión de un día concreto (plan-entrenador.json → sesiones)
+  const PEd = typeof S !== 'undefined' && S && S.planEntrenador;
+  if (PEd && PEd.sesiones && SESIONES[PEd.sesiones[fecha]]) key = PEd.sesiones[fecha];
   const base = SESIONES[key];
   const fase = faseDe(fecha);
   const fid = fase ? fase.id : 'base';
@@ -155,6 +158,10 @@ function sesionDe(fecha) {
   if (S && enDescarga(fecha)) {
     for (const it of items) if (EJ[it.e].tipo !== 'info' && it.s > 1) { it.s = Math.ceil(it.s / 2); it.descarga = true; }
     notas.push('Semana de descarga: la mitad de series, sin subir repeticiones ni peso, terminando con 3 o más en reserva.');
+  } else if (PEd && PEd.dias && PEd.dias[fecha]) {
+    const dd = PEd.dias[fecha];
+    for (const it of items) if (EJ[it.e].tipo !== 'info' && it.s > 1) { it.s = Math.max(1, it.s - (dd.menosSeries || 1)); it.ligera = true; }
+    notas.push(dd.nota || 'Sesión de vuelta: una serie menos por ejercicio y 2-3 en reserva.');
   } else if (S && S.logs[fecha] && S.logs[fecha].disp && S.logs[fecha].disp.semaforo === 'amarillo') {
     for (const it of items) if (EJ[it.e].tipo !== 'info' && it.s > 1) { it.s -= 1; it.ligera = true; }
     notas.push('Día ligero (disposición en amarillo): una serie menos por ejercicio, misma carga y variante, 2-3 en reserva y sin progresar.');
@@ -1589,7 +1596,7 @@ cargar().then(() => {
 document.getElementById('bt-pausa').addEventListener('click', () => pausarTimer());
 document.getElementById('bt-stop').addEventListener('click', () => pararTimer());
 // Actualizaciones: busca versión nueva al abrir/volver a la app y recarga sola cuando la hay
-const APP_VERSION = 'v22';
+const APP_VERSION = 'v23';
 if ('serviceWorker' in navigator) {
   const habiaControlador = !!navigator.serviceWorker.controller;
   let recargado = false;
