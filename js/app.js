@@ -201,7 +201,7 @@ function entradas(excluir) {
       if (excluir && excluir.f === f && excluir.id === it.id) continue;
       const li = peekItem(f, it.id); if (!li || !li.sets) continue;
       const sets = li.sets.slice(0, it.s).filter((v, k) => v != null && !(li.est || [])[k]);
-      if (sets.length) out.push({ f, e: it.e, sets, kg: li.kg || null, tiempo: EJ[it.e].tipo === 'tiempo' });
+      if (sets.length) out.push({ f, e: it.e, ligera: !!(it.ligera || it.descarga), sets, kg: li.kg || null, tiempo: EJ[it.e].tipo === 'tiempo' });
     }
   }
   return out;
@@ -226,7 +226,7 @@ function chipRacha() {
 }
 function sugerirDescarga() {
   const series = {};
-  for (const en of entradas()) (series[en.e] = series[en.e] || []).push(Math.max(...en.sets));
+  for (const en of entradas().filter(x => !x.ligera)) (series[en.e] = series[en.e] || []).push(Math.max(...en.sets));
   const rirs = [];
   for (const f of Object.keys(S.logs).sort().slice(-6)) for (const li of Object.values(S.logs[f].items || {})) for (const r of li.rir || []) if (r != null) rirs.push(r);
   return debeDescargar(series, rirs);
@@ -512,7 +512,7 @@ function vistaHoy(fecha) {
       <button class="ej-main" data-ir="#/ej/${fecha}/${it.id}">
         <div class="ej-thumb">${ex.img ? `<img src="${imgSrc(ex, 'jpg')}" alt="" loading="lazy" width="180" height="180">` : '<div class="ej-icono">' + (ex.tipo === 'info' ? '🔥' : '🚶') + '</div>'}</div>
         <div class="ej-info"><small>${i ? i + '. ' : ''}${esc(grupos || (ex.tipo === 'info' ? 'Preparación' : ''))}</small><h3>${esc(ex.n)}</h3>
-          <p>${esc(descripcion(it))}</p>${it.nota ? `<p class="nota">${esc(it.nota)}</p>` : ''}${dots}</div>
+          <p>${esc(objetivoReducido(fecha, it) || descripcion(it))}</p>${it.nota ? `<p class="nota">${esc(it.nota)}</p>` : ''}${dots}</div>
       </button>
       <div class="ej-acc">
         <button class="mini si ${st === 'hecho' ? 'act' : ''}" data-accion="st" data-f="${fecha}" data-id="${it.id}" data-st="hecho" aria-label="Hecho">✓</button>
@@ -570,7 +570,7 @@ function registrosPrevios(e, antesDe, n = 2) {
   const out = [];
   for (const f of Object.keys(S.logs).filter(x => x < antesDe).sort().reverse()) {
     const ses = sesionDe(f); if (!ses) continue;
-    for (const it of ses.items) if (it.e === e) {
+    for (const it of ses.items) if (it.e === e && !it.ligera && !it.descarga) {
       const li = peekItem(f, it.id);
       const reales = (li && li.sets || []).slice(0, it.s).map((v, k) => (li.est || [])[k] ? null : v);
       if (reales.some(v => v != null)) { out.push({ f, sets: reales, kg: li.kg || null }); break; }
@@ -595,7 +595,14 @@ function datosRevision(f) {
     { origen: 'notas del día', txt: dia.nota },
     { origen: 'cómo terminé', txt: dia.sensacionFin }
   ];
-  return { ses, items, rev: revisarSesion(items, { pct: pctDia(f), disp: dia.disp, textos }) };
+  const rev = revisarSesion(items, { pct: pctDia(f), disp: dia.disp, textos });
+  // En un día ligero las repeticiones bajan a propósito: no se progresa ni se regresa
+  for (const a of rev.ejercicios) {
+    const it = ses.items.find(x => x.id === a.id);
+    if (it && (it.ligera || it.descarga) && !a.dolor) { a.decision = 'mantener'; a.motivo = 'Día reducido: menos series y repeticiones a propósito. No cambia el plan.'; }
+  }
+  if (ses.items.some(x => x.ligera || x.descarga)) { rev.necesidades = []; if (!(dia.disp && dia.disp.dolor) && !rev.señales.dolor && !rev.señales.alarma) rev.foco = 'Día reducido hecho. En la próxima sesión normal vuelve a tus series y repeticiones.'; }
+  return { ses, items, rev };
 }
 function seccionRevision(f) {
   const { rev } = datosRevision(f);
@@ -819,7 +826,7 @@ function ultimoRegistro(e, antesDe) {
   const fechas = Object.keys(S.logs).filter(f => f < antesDe).sort().reverse();
   for (const f of fechas) {
     const ses = sesionDe(f); if (!ses) continue;
-    for (const it of ses.items) if (it.e === e) {
+    for (const it of ses.items) if (it.e === e && !it.ligera && !it.descarga) {
       const li = peekItem(f, it.id);
       if (li && li.sets && li.sets.some((v, k) => v != null && !(li.est || [])[k])) return { f, it, li: { ...li, sets: li.sets.map((v, k) => (li.est || [])[k] ? null : v) } };
     }
@@ -831,6 +838,14 @@ function kgPorDefecto(f, it) {
   // última mochila usada en cualquier ejercicio con peso (o 8 kg, la de partida)
   for (const x of Object.keys(S.logs).filter(d => d <= f).sort().reverse()) for (const li of Object.values(S.logs[x].items || {})) if (li.kg != null) return li.kg;
   return 8;
+}
+// En día ligero o descarga: series y repeticiones exactas de hoy
+function objetivoReducido(fecha, it) {
+  if (!(it.ligera || it.descarga)) return null;
+  const sug = sugerenciaDe(fecha, it); if (!sug) return null;
+  const ex = EJ[it.e], u = ex.tipo === 'tiempo' ? ' s' : ' reps';
+  const nums = sug.reps.every(v => v === sug.reps[0]) ? `${it.s} × ${sug.reps[0]}` : sug.reps.join(' · ');
+  return `Hoy: ${nums}${u}${ex.lado ? ' por lado' : ''}${it.d ? ` · ${it.d} s` : ''}`;
 }
 function escalonDe(e) {
   const base = Object.prototype.hasOwnProperty.call(EQUIV, e) ? EQUIV[e] : e;
@@ -847,7 +862,7 @@ function escalonDe(e) {
 function sugerenciaDe(fecha, it) {
   const ex = EJ[it.e];
   if (!it.r || ['info', 'intervalos', 'cardio'].includes(ex.tipo)) return null;
-  return sugerir(it, ex, ultimoRegistro(it.e, fecha), escalonDe(it.e), !!(it.descarga || it.ligera));
+  return sugerir(it, ex, ultimoRegistro(it.e, fecha), escalonDe(it.e), it.ligera ? 'ligera' : !!it.descarga);
 }
 
 function vistaEjercicio(fecha, id) {
@@ -886,7 +901,7 @@ function vistaEjercicio(fecha, id) {
     const sug = sugerenciaDe(fecha, it);
     const u = ex.tipo === 'tiempo' ? 's' : 'reps';
     h += `<section class="tres">
-      ${anillo(1, repsTxt(it).replace(' s', ''), (ex.tipo === 'tiempo' ? 'segundos' : 'reps') + (ex.lado ? ' / lado' : ''), { color: 'var(--azul)' })}
+      ${anillo(1, (it.ligera || it.descarga) && sug ? String(sug.reps[Math.min(done, it.s - 1)]) : repsTxt(it).replace(' s', ''), (ex.tipo === 'tiempo' ? 'segundos' : 'reps') + (ex.lado ? ' / lado' : ''), { color: 'var(--azul)' })}
       <button class="anillo-btn" data-accion="descanso" data-seg="${it.d || 60}" aria-label="Iniciar o pausar descanso">${anillo(1, mmss(it.d || 60), 'descanso', { id: 'anillo-descanso', color: 'var(--acento)' }).replace('id="anillo-descanso"', `id="anillo-descanso" data-seg="${it.d || 60}"`)}</button>
       ${anillo(done / it.s, `${done}/${it.s}`, 'series', { color: 'var(--verde)' })}
     </section>
@@ -1374,7 +1389,8 @@ document.addEventListener('click', ev => {
     for (const it of ses.items) {
       if (!contable(it) || EJ[it.e].tipo === 'intervalos') continue;
       const li = logItem(f, it.id), k = Math.min(n, it.s);
-      li.sets = Array.from({ length: k }, (_, i) => (li.sets || [])[i] != null && !(li.est || [])[i] ? li.sets[i] : it.r[1]);
+      const sug = sugerenciaDe(f, it);
+      li.sets = Array.from({ length: k }, (_, i) => (li.sets || [])[i] != null && !(li.est || [])[i] ? li.sets[i] : ((it.ligera || it.descarga) && sug ? sug.reps[i] : it.r[1]));
       li.est = []; li.done = k; li.st = k >= it.s ? 'hecho' : (k === 0 ? null : null);
       if (EJ[it.e].peso && li.kg == null) li.kg = kgPorDefecto(f, it);
     }
@@ -1596,7 +1612,7 @@ cargar().then(() => {
 document.getElementById('bt-pausa').addEventListener('click', () => pausarTimer());
 document.getElementById('bt-stop').addEventListener('click', () => pararTimer());
 // Actualizaciones: busca versión nueva al abrir/volver a la app y recarga sola cuando la hay
-const APP_VERSION = 'v23';
+const APP_VERSION = 'v24';
 if ('serviceWorker' in navigator) {
   const habiaControlador = !!navigator.serviceWorker.controller;
   let recargado = false;

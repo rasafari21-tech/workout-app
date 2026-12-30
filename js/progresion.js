@@ -19,7 +19,7 @@ function sugerir(it, ex, ult, esc = {}, descarga = false) {
   const rellena = (arr, v) => Array.from({ length: s }, (_, k) => arr[k] != null ? arr[k] : (v != null ? v : arr[arr.length - 1]));
   const vals = ult && ult.li && ult.li.sets ? ult.li.sets.slice(0, ult.it.s).filter(v => v != null) : [];
   if (!vals.length) {
-    const reps = Array(s).fill(mn);
+    const reps = Array(s).fill(descarga && ex.tipo === 'tiempo' ? Math.round(mn * 0.75) : mn);
     return { tipo: 'inicio', reps, kg: null, titulo: `Hoy: ${fmt(reps)}`,
       motivo: `Primera vez que lo registras: empieza por el mínimo del rango (${mn}${u}) con técnica limpia y 1-2 repeticiones en reserva.` };
   }
@@ -32,9 +32,16 @@ function sugerir(it, ex, ult, esc = {}, descarga = false) {
   const antes = `La última vez: ${prev.map(v => v == null ? '–' : v).join(' · ')}${u}${kgPrev != null ? ` con ${kgPrev} kg` : ''}.`;
 
   if (descarga) {
-    const reps = rellena(prev.map(v => v == null ? null : Math.max(mn, Math.min(v, mx))), mn).slice(0, s);
-    return { tipo: 'descarga', reps, kg: kgPrev, titulo: `Descarga: ${fmt(reps)}`,
-      motivo: `${antes} Sesión reducida (descarga o día ligero): menos series, sin subir repeticiones ni peso. Termina con 2-3 o más en reserva.` };
+    // Se quita según lo cerca del fallo que quedó la última vez, para terminar con 2-3 en reserva
+    const reps = Array.from({ length: s }, (_, k) => {
+      const v = prev[k] != null ? prev[k] : Math.min(...vals);
+      if (ex.tipo === 'tiempo') return Math.max(5, Math.round(v * 0.8));
+      const r = rir[k] != null ? rir[k] : (rir.length ? rir[rir.length - 1] : null);
+      return Math.max(1, Math.min(mx, v - (r === 3 ? 0 : r === 0 ? 3 : 1)));
+    });
+    const nombre = descarga === 'ligera' ? 'Día ligero' : 'Descarga';
+    return { tipo: 'descarga', reps, kg: kgPrev, titulo: `${nombre}: ${fmt(reps)}`,
+      motivo: `${antes} ${nombre}: menos series y un poco menos de repeticiones, misma carga, sin subir. Termina con 2-3 o más en reserva.` };
   }
   if (completas && fallo) {
     const reps = rellena(prev, mx);

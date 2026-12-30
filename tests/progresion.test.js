@@ -44,7 +44,7 @@ t('muy por encima del rango: propone siguiente escalón', () => {
 });
 t('descarga: sin subir', () => {
   const r = P.sugerir(it(2, [4, 6]), flex, ult(4, [4, 6], [6, 6, 6, 6]), {}, true);
-  assert.equal(r.tipo, 'descarga'); assert.deepEqual(r.reps, [6, 6]);
+  assert.equal(r.tipo, 'descarga'); assert.deepEqual(r.reps, [5, 5]);
 });
 t('media móvil de 7 días', () => {
   const m = P.mediaMovil([{ x: '2027-01-01', y: 78 }, { x: '2027-01-03', y: 77 }, { x: '2027-01-10', y: 76 }]);
@@ -129,5 +129,9 @@ t('series estimadas: no deciden ni alertan', () => {
 t('salto >30 % se mide con la mejor serie, no con totales de distinto nº de series', () => {
   const a = P.analizarEjercicio({ ...base, sets: [7, 7, 7], prev: { sets: [null, null, 8], kg: null } });
   assert.ok(!a.alertas.some(x => x.includes('30 %')));
+});
+t('día ligero: menos repeticiones según la reserva de la última vez, sin forzar el mínimo', () => {
+  const r = P.sugerir(it(3, [10, 15]), flex, ult(3, [10, 15], [12, 12, 8], { rir: [3, 1, 0] }), {}, 'ligera');
+  assert.deepEqual(r.reps, [12, 11, 5]); assert.ok(r.titulo.startsWith('Día ligero'));
 });
 console.log(`\n${n} pruebas correctas`);
